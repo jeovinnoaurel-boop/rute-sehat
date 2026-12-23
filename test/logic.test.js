@@ -33,7 +33,7 @@ test('hujan diambil dari cap waktu berikutnya, polusi dicocokkan per waktu', () 
 
 test('jam lokal dan jam yang sudah lewat', () => {
   const now = localNow(25200, Date.UTC(2026, 0, 1, 23, 30));
-  assert.deepEqual(now, { date: '2026-01-02', hour: 6 });
+  assert.deepEqual(now, { date: '2026-01-02', hour: 6, minute: 30 });
   const hours = [5, 6, 7, 22].map((hour) => ({ date: '2026-01-02', hour }));
   assert.deepEqual(hoursFor(hours, '2026-01-02', now).map((h) => h.hour), [6, 7]);
 });

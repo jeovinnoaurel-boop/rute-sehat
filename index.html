@@ -5,19 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Rute Sehat</title>
 <meta name="description" content="Cari jam dan rute yang paling nyaman untuk jalan, lari, atau sepedaan.">
-<meta name="theme-color" content="#14597f">
+<meta name="theme-color" content="#f2f2f7">
 <meta name="apple-mobile-web-app-title" content="Rute Sehat">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
+<link rel="stylesheet" media="print" onload="this.media = 'all'" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <link rel="stylesheet" href="style.css">
-<script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
+<script async id="maplib" onerror="this.dataset.failed = 1" src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
+<div class="bar" aria-hidden="true"><span id="bar-title"></span></div>
 <button id="place-btn" class="place glass" type="button" aria-haspopup="dialog">
   <svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a7.5 7.5 0 0 0-7.5 7.5C4.5 15 12 22 12 22s7.5-7 7.5-12.5A7.5 7.5 0 0 0 12 2Zm0 10.25a2.75 2.75 0 1 1 0-5.5 2.75 2.75 0 0 1 0 5.5Z"/></svg>
   <span class="sr">Ganti lokasi, sekarang </span><span id="place-name">Pilih lokasi</span>
@@ -36,50 +35,49 @@
 </dialog>
 
 <main>
-<section id="view-jam" class="view" aria-labelledby="headline">
-  <div id="hero" class="hero">
-    <div class="wrap hero-text">
-      <p class="brand">Rute Sehat</p>
-      <h1><span id="headline">Menghitung jam terbaik</span> <span id="clock" class="clock"></span></h1>
+<section id="view-jam" class="view" aria-labelledby="question">
+  <div class="wrap">
+    <h1 id="question">Waktunya lari?</h1>
+    <p class="lead">Dihitung dari cuaca dan polusi di tempatmu.</p>
+    <div id="activity-jam" class="activity-slot"><fieldset id="activity"><legend class="sr">Aktivitas</legend></fieldset></div>
+    <section id="answer" class="answer" aria-labelledby="headline">
+      <p id="now" class="now"></p>
+      <h2 id="headline">Sebentar</h2>
       <p id="reason">Mengambil prakiraan cuaca dan polusi.</p>
-      <button id="back" type="button" class="pill" hidden></button>
+      <p id="deadline" class="deadline" hidden></p>
+      <a id="go" class="pill" href="#rute" hidden>Cari rute</a>
       <button id="retry" type="button" class="pill" hidden>Coba lagi</button>
       <p id="announce" class="sr" role="status"></p>
+    </section>
+    <div id="forecast" hidden>
+      <h2 id="hours-title" class="section">Prakiraan per jam</h2>
+      <div class="group">
+        <ul id="hours" class="hours" aria-labelledby="hours-title"></ul>
+        <p id="stakes" class="stakes" hidden></p>
+      </div>
+      <h2 id="picked-title" class="section"></h2>
+      <dl id="stats" class="stats"></dl>
+      <details class="group">
+        <summary><h3 id="detail-title">Rincian skor</h3><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
+        <dl id="detail" class="detail"></dl>
+      </details>
     </div>
-    <div id="scene" class="scene">
-      <input id="hour" class="hour-range" type="range" min="0" max="0" step="1" value="0" disabled aria-label="Jam mulai olahraga">
-      <p class="hint">Geser pelarinya. Makin tinggi, makin nyaman.</p>
-    </div>
-  </div>
-  <div class="wrap">
-    <div id="activity-jam" class="activity-slot"><fieldset id="activity"><legend class="sr">Aktivitas</legend></fieldset></div>
-    <dl id="stats" class="stats"></dl>
-    <p id="why" class="tip" hidden></p>
+    <h2 class="section" id="air-title">Udara sekarang</h2>
     <section class="air" aria-labelledby="air-title">
       <div id="air-meter" class="air-meter"><p class="air-ends" aria-hidden="true"><span>0</span><span>500</span></p><p class="air-value"><strong id="air-value">–</strong> <span>AQI</span></p></div>
       <div class="air-text">
-        <h2 id="air-title">Udara sekarang</h2>
         <p id="air-label" class="air-label" role="status">Mengambil kualitas udara.</p>
         <p id="air-advice"></p>
         <p id="air-note" class="note"></p>
         <button id="air-gps" type="button" class="link">Cek di lokasiku</button>
       </div>
     </section>
-    <div class="cols">
-      <div class="choices">
-        <fieldset id="day"><legend>Hari</legend></fieldset>
-        <fieldset id="time"><legend>Waktu yang kamu mau</legend></fieldset>
-        <label class="check"><span>Penilaian lebih ketat untuk polusi dan panas</span><input type="checkbox" id="sensitive" role="switch"></label>
-        <a class="primary" href="#rute">Cari rutenya</a>
-      </div>
-      <div>
-        <details class="group">
-          <summary><h2 id="detail-title">Rincian skor</h2><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></summary>
-          <dl id="detail" class="detail"></dl>
-        </details>
-        <p class="note">Polusi berasal dari model wilayah, bukan sensor di jalanmu. Skor ini informasi umum, bukan saran medis.</p>
-      </div>
+    <h2 class="section">Sesuaikan</h2>
+    <div class="group rows">
+      <label class="row" for="time"><span>Waktu yang kamu mau</span><select id="time"></select></label>
+      <label class="row check"><span>Lebih ketat untuk polusi dan panas</span><input type="checkbox" id="sensitive" role="switch"></label>
     </div>
+    <p class="note foot">Polusi berasal dari model wilayah, bukan sensor di jalanmu. Penilaian ini informasi umum, bukan saran medis.</p>
   </div>
 </section>
 
@@ -121,7 +119,7 @@
 </footer>
 
 <nav class="tabs glass" aria-label="Menu utama">
-  <a href="#jam"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9.5 1.5h5a1 1 0 1 1 0 2H13v1.56a8.5 8.5 0 1 1-2 0V3.5H9.5a1 1 0 0 1 0-2ZM12 8.5a1 1 0 0 0-1 1v4a1 1 0 0 0 .37.78l2.5 2a1 1 0 0 0 1.25-1.56L13 13.02V9.5a1 1 0 0 0-1-1Z"/></svg>Jam</a>
+  <a href="#jam"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M9.5 1.5h5a1 1 0 1 1 0 2H13v1.56a8.5 8.5 0 1 1-2 0V3.5H9.5a1 1 0 0 1 0-2ZM12 8.5a1 1 0 0 0-1 1v4a1 1 0 0 0 .37.78l2.5 2a1 1 0 0 0 1.25-1.56L13 13.02V9.5a1 1 0 0 0-1-1Z"/></svg>Sekarang</a>
   <a href="#rute"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="3.5"/><circle cx="18.5" cy="5.5" r="3.5"/><path d="M9 18.5h7a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Rute</a>
   <a href="#tempat"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.5 5h7a7 7 0 1 1 0 14h-7a7 7 0 1 1 0-14Zm0 4.25a2.75 2.75 0 1 0 0 5.5h7a2.75 2.75 0 1 0 0-5.5h-7Z"/></svg>Tempat</a>
 </nav>

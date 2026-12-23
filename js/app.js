@@ -1,6 +1,7 @@
-import { ACTIVITIES, TIMES, grade, mergeHours, localNow, planDay, bestHour } from './score.js';
+import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
+import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
 import { distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
-import { createTrack, trackAt } from './track.js';
+import { skyAt } from './sky.js';
 import { createFigure, svg } from './figure.js';
 import { SPOTS, nearest, parksNear } from './spots.js';
 import { photosAlong } from './photos.js';
@@ -28,7 +29,6 @@ const state = {
   activity: ACTIVITIES[prefs.activity] ? prefs.activity : 'lari',
   sensitive: prefs.sensitive === true,
   time: TIMES[prefs.time] ? prefs.time : 'auto',
-  day: null,
   km: null,
   forecast: null,
   picked: null,
@@ -86,9 +86,9 @@ async function loadForecast() {
   const { lat, lon } = state.place;
   const q = `latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&timezone=auto&forecast_days=3`;
   $('retry').hidden = true;
-  $('why').hidden = $('back').hidden = true;
-  setClock('');
-  $('headline').textContent = 'Menghitung jam terbaik';
+  $('go').hidden = $('deadline').hidden = $('forecast').hidden = true;
+  $('now').textContent = '';
+  $('headline').textContent = 'Sebentar';
   $('reason').textContent = 'Mengambil prakiraan cuaca dan polusi.';
   const [weather, air] = await Promise.allSettled([
     getJson(`https://api.open-meteo.com/v1/forecast?${q}&hourly=apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,uv_index,is_day,weather_code`),
@@ -116,101 +116,147 @@ async function loadForecast() {
   renderWhen();
 }
 
-const track = createTrack({ hero: $('hero'), scene: $('scene'), range: $('hour'), onChange: (i) => { state.picked = view.scored[i].hour; renderHour(); } });
-let view = { scored: [], best: null };
+let view = null;
 let current = null;
 
+const idOf = (h) => `${h.date} ${h.hour}`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
+const both = (list) => list.join(' dan ');
+
 function renderWhen() {
+  $('question').textContent = `Waktunya ${ACTIVITIES[state.activity].verb}?`;
+  if (current === 'jam') $('bar-title').textContent = $('question').textContent;
+  $('forecast').hidden = !state.forecast;
   if (!state.forecast) {
-    view = { scored: [], best: null };
-    track.setData([], -1, 0);
+    view = null;
+    paint(new Date().getHours(), 0);
+    $('now').textContent = '';
     $('headline').textContent = 'Prakiraan belum bisa dimuat';
-    setClock('');
     $('reason').textContent = 'Layanan cuaca tidak menjawab. Periksa koneksi internetmu, lalu coba lagi.';
+    $('go').hidden = $('deadline').hidden = true;
     $('retry').hidden = false;
-    $('why').hidden = $('back').hidden = $('stats').hidden = true;
-    $('detail').classList.add('empty');
     return;
   }
-  $('detail').classList.remove('empty');
-  $('stats').hidden = false;
   const { hours, utcOffset } = state.forecast;
   const now = localNow(utcOffset);
-  const plan = (d) => planDay(hours, d, now, { activity: state.activity, sensitive: state.sensitive, time: state.time, km: state.km });
-  // Hari yang jam wajarnya sudah lewat tidak ditawarkan lagi.
-  const days = [...new Set(hours.map((h) => h.date))].filter((d) => d >= now.date && plan(d).some((h) => h.allowed)).slice(0, 2);
-  if (!days.includes(state.day)) state.day = days[0];
-  const label = (d) => (d === now.date ? 'Hari ini' : new Date(d) - new Date(now.date) === 864e5 ? 'Besok' : dayName(d));
-  radios('day', days.map((d) => [d, label(d)]), state.day, (d) => { state.day = d; state.picked = null; renderWhen(); });
-
-  const scored = plan(state.day);
-  const best = bestHour(scored.filter((h) => h.allowed));
-  const notes = [];
-  if (best.storm) notes.push('Ada potensi petir. Lebih aman olahraga di dalam ruangan.');
-  const tempting = scored.filter((h) => h.cuts.habit && h.comfort > best.comfort + 4).sort((x, y) => y.comfort - x.comfort)[0];
-  if (tempting) notes.push(`Jam ${jam(tempting.hour)} cuacanya lebih nyaman, tapi ${tempting.why}, jadi tidak dipilih.`);
-  if (state.day === days[0] && days[1]) {
-    const next = bestHour(plan(days[1]).filter((h) => h.allowed));
-    if (next.score >= best.score + 10) notes.push(`Kalau bisa menunggu, ${label(days[1]).replace('Besok', 'besok')} jam ${jam(next.hour)} lebih pas dengan skor ${next.score}.`);
-  }
-  view = { scored, best, notes: notes.join(' '), day: label(state.day) };
-  const index = Math.max(0, scored.findIndex((h) => h.hour === (state.picked ?? best.hour)));
-  track.setData(scored, scored.indexOf(best), index);
-  renderHour();
-  $('announce').textContent = `${$('headline').textContent} ${$('clock').dataset.time}. ${$('reason').textContent}`;
+  const list = timeline(hours, now, { activity: state.activity, sensitive: state.sensitive, time: state.time, km: state.km });
+  view = { list, now, advice: advise(list, now) };
+  if (!list.some((h) => idOf(h) === state.picked)) state.picked = null;
+  renderAnswer();
+  renderHours();
+  renderPicked();
+  $('announce').textContent = `${$('headline').textContent}. ${$('reason').textContent}`;
 }
 
-// Tiap angka jam menggulung ke angka barunya.
-function setClock(time) {
-  const clock = $('clock');
-  if (clock.dataset.time === time) return;
-  clock.dataset.time = time;
-  if (!time) { clock.replaceChildren(); return; }
-  if (!clock.firstChild) {
-    const wheel = () => el('span', { className: 'wheel' }, el('span', {}, ...Array.from({ length: 10 }, (_, d) => el('i', { textContent: d }))));
-    const face = el('span', { className: 'face' }, wheel(), wheel(), '.', wheel(), wheel());
-    face.setAttribute('aria-hidden', 'true');
-    clock.append(el('span', { className: 'sr' }), face);
-  }
-  clock.firstChild.textContent = time;
-  const digits = time.replace('.', '');
-  clock.querySelectorAll('.wheel > span').forEach((w, i) => { w.style.transform = `translateY(${digits[i] * -10}%)`; });
+const dayWord = (h) => (h.date === view.now.date ? '' : 'besok ');
+const at = (h) => `${dayWord(h)}jam ${jam(h.hour)}`;
+
+function paint(hour, wet) {
+  $('answer').style.background = `linear-gradient(${skyAt(hour, wet).map((c) => `rgb(${c.map(Math.round).join(' ')})`).join(', ')})`;
 }
 
-// Bilah status ikut warna langit.
-function tint() {
-  const h = state.picked ?? view.best?.hour ?? 12;
-  document.querySelector('meta[name=theme-color]').content = current === 'jam' ? `rgb(${trackAt(h)[0].map(Math.round)})` : dark ? '#000000' : '#f1f5f4';
+function countdown(min) {
+  if (min < 60) return `${Math.max(1, min)} menit lagi`;
+  return `${Math.round(min / 60)} jam lagi`;
 }
 
-function renderHour() {
-  tint();
-  const { scored, best, notes, day } = view;
-  const h = scored.find((x) => x.hour === state.picked) ?? best;
-  const { verb } = ACTIVITIES[state.activity];
-  const Verb = verb[0].toUpperCase() + verb.slice(1);
-  const full = day === dayName(state.day) ? day : `${day}, ${dayName(state.day)}`;
-  const isBest = h === best;
-  $('headline').textContent = !isBest ? `${Verb} jam segini: ${grade(h.score).toLowerCase()}`
-    : best.score >= 40 ? `${Verb} paling pas jam` : `${day} kurang cocok untuk ${verb}, paling mendingan jam`;
-  setClock(jam(h.hour));
+// Jawabannya: keputusan, alasan, lalu batas waktunya.
+function renderAnswer() {
+  const { list, advice: { mode, now: h, pick, end } } = view;
+  const now = view.now = localNow(state.forecast.utcOffset);
+  const range = TIMES[state.time];
+  const why = h ? causes(h) : [];
+  const closed = !h ? 'Sekarang sudah larut' : state.time !== 'auto' ? `Sekarang di luar waktu pilihanmu, ${range.label.toLowerCase()}` : h.hour < range.from ? 'Sekarang masih terlalu dini' : 'Sekarang sudah malam';
+  const blocked = !h || !h.allowed ? closed : why.length ? `Sekarang ${both(why)}` : 'Sekarang kurang nyaman';
+  const fresh = (x) => [known(x.feels) && `terasa ${num(x.feels)}°`, known(x.rainProb) && `peluang hujan ${num(x.rainProb)}%`, known(x.pm25) && `PM2,5 ${num(x.pm25)}`].filter(Boolean).join(', ');
+  const text = {
+    go: ['Berangkat sekarang', `Cuaca dan udaranya ${h?.comfort >= 80 ? 'enak' : 'lumayan'} untuk ${ACTIVITIES[state.activity].verb}: ${h && fresh(h)}.`],
+    ok: ['Bisa sekarang', `${why.length ? `Sekarang ${both(why)}. ` : ''}${pick && cap(at(pick))} lebih enak: ${pick && fresh(pick)}.`],
+    wait: [pick && (pick.date === now.date ? `Tunggu sampai jam ${jam(pick.hour)}` : `Tunggu besok jam ${jam(pick.hour)}`), `${blocked}. Nanti ${pick?.comfort >= 60 ? '' : 'masih kurang nyaman, tapi paling mendingan: '}${pick && fresh(pick)}.`],
+    meh: ['Bisa, tapi kurang nyaman', `${blocked}. Menunggu sampai besok tidak banyak menolong, jadi pilih yang ringan saja.`],
+    inside: ['Olahraga di dalam dulu', `${blocked}. Sampai besok belum ada jam yang nyaman di luar.`],
+  }[mode];
+  $('now').textContent = `Sekarang ${String(now.hour).padStart(2, '0')}.${String(now.minute).padStart(2, '0')}`;
+  $('headline').textContent = text[0];
   const old = state.stale ? ` Kamu sedang offline, ini data dari ${new Date(state.forecast.savedAt).toLocaleString('id-ID', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
-  $('reason').textContent = `${full}. Skor nyaman ${h.score} dari 100.${old}`;
-  $('why').textContent = notes;
-  $('why').hidden = !isBest || !notes;
-  $('back').hidden = isBest;
-  $('back').textContent = `Kembali ke jam ${jam(best.hour)}`;
-  $('hour').setAttribute('aria-valuetext', `Jam ${jam(h.hour)}, skor ${h.score}, ${grade(h.score)}${isBest ? ', jam terbaik' : ''}`);
+  $('reason').textContent = text[1] + old;
 
+  // Batas waktu hanya muncul kalau datanya memang menunjukkan ada batas.
+  const limit = end ? `Mulai sebelum jam ${jam(end.hour)}. Setelah itu ${causes(end, 1)[0] ?? 'kurang nyaman'}.` : '';
+  const wait = mode === 'wait' ? `${cap(countdown(minutesTo(pick, now)))}. ` : '';
+  $('deadline').textContent = (wait + limit).trim();
+  $('deadline').hidden = !(wait + limit);
+  $('go').hidden = mode === 'inside';
+  $('go').textContent = mode === 'wait' ? 'Siapkan rutenya' : 'Cari rute';
+  $('retry').hidden = true;
+  paint(now.hour + now.minute / 60, Math.min(1, Math.max(0, ((h?.rainProb ?? 0) - 45) / 45)));
+
+  const s = stakes(list, pick);
+  $('stakes').hidden = !s;
+  if (s) {
+    const [name, k, unit] = s.kind === 'air' ? ['PM2,5', 'pm25', ''] : ['Suhu terasa', 'feels', '°'];
+    $('stakes').textContent = `Beda jam, beda ${s.kind === 'air' ? 'udara' : 'panas'}: ${name.replace('S', 's')} mencapai ${num(s.worst[k])}${unit} ${at(s.worst)}. ${h === pick ? 'Sekarang' : 'Di jam yang disarankan'} hanya ${num(pick[k])}${unit}.`;
+  }
+}
+
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4.6" fill="#ffb300"/><path d="M12 2.2v2.6M12 19.200v2.6M2.2 12h2.6M19.200 12h2.6M5.100 5.100l1.800 1.800M17.100 17.100l1.800 1.800M18.900 5.100l-1.800 1.800M6.900 17.100l-1.800 1.800" stroke="#ffb300" stroke-width="2" stroke-linecap="round"/>',
+  moon: '<path d="M19.500 14.600A8.200 8.200 0 0 1 9.400 4.500a8.200 8.200 0 1 0 10.100 10.100Z" fill="#8e8ee6"/>',
+  cloud: '<path d="M7 19a4.500 4.500 0 0 1-.4-9 5.800 5.800 0 0 1 11.100 1.200A3.950 3.950 0 0 1 17.500 19Z" fill="#8e8e93"/>',
+  rain: '<path d="M7 15a4 4 0 0 1-.3-8 5.600 5.600 0 0 1 10.800 1.100A3.500 3.500 0 0 1 17.300 15Z" fill="#8e8e93"/><path d="M8.500 17.500l-1.200 3M12.700 17.500l-1.200 3M16.900 17.500l-1.200 3" stroke="#2f8fe0" stroke-width="2" stroke-linecap="round"/>',
+  storm: '<path d="M7 15a4 4 0 0 1-.3-8 5.600 5.600 0 0 1 10.800 1.100A3.500 3.500 0 0 1 17.300 15Z" fill="#8e8e93"/><path d="M13 12.500 9.500 17.500h2.700L11 22l4.300-6h-2.800Z" fill="#ffb300"/>',
+};
+const SKY_NAME = { sun: 'cerah', moon: 'malam cerah', cloud: 'berawan', rain: 'hujan', storm: 'petir' };
+const iconOf = (h) => (h.storm ? 'storm' : h.rainProb >= 50 ? 'rain' : h.code >= 2 ? 'cloud' : h.isDay ? 'sun' : 'moon');
+const LEVEL = { Enak: 'good', Lumayan: 'fair', 'Kurang nyaman': 'poor', 'Sebaiknya tunda': 'bad' };
+const SHORT = { Enak: 'Enak', Lumayan: 'Lumayan', 'Kurang nyaman': 'Kurang', 'Sebaiknya tunda': 'Tunda' };
+
+const selected = () => view.list.find((h) => idOf(h) === state.picked) ?? view.advice.now ?? view.advice.pick ?? view.list[0];
+
+function renderHours() {
+  const { list, advice: { pick, mode }, now } = view;
+  const star = mode === 'meh' ? null : pick;
+  const box = $('hours');
+  const on = selected();
+  const rows = [];
+  list.forEach((h, i) => {
+    if (h.date !== now.date && (i === 0 || list[i - 1].date === now.date)) rows.push(el('li', { className: 'day-mark' }, el('span', { textContent: 'Besok' })));
+    const isNow = h.date === now.date && h.hour === now.hour;
+    const g = grade(h.comfort);
+    const icon = iconOf(h);
+    const art = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
+    art.innerHTML = ICONS[icon];
+    const b = el('button', { type: 'button', className: `hour ${LEVEL[g]}${h === star ? ' best' : ''}` },
+      el('b', { textContent: isNow ? 'Kini' : jam(h.hour) }), art, el('span', { textContent: known(h.feels) ? `${num(h.feels)}°` : '–' }),
+      el('em', { textContent: h === star ? 'Terbaik' : SHORT[g] }));
+    b.setAttribute('aria-pressed', h === on);
+    b.setAttribute('aria-label', `${isNow ? 'Sekarang' : cap(at(h))}, ${g.toLowerCase()}${h === star ? ', waktu yang disarankan' : ''}, ${SKY_NAME[icon]}${known(h.feels) ? `, terasa ${num(h.feels)} derajat` : ''}`);
+    b.addEventListener('click', () => {
+      state.picked = idOf(h);
+      box.querySelectorAll('.hour').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      renderPicked();
+    });
+    rows.push(el('li', {}, b));
+  });
+  box.replaceChildren(...rows);
+}
+
+const step = (v, table) => table.find(([max]) => v <= max)[1];
+function renderPicked() {
+  const h = selected();
+  if (!h) return;
+  const isNow = h === view.advice.now;
+  $('picked-title').textContent = isNow ? 'Kondisi sekarang' : `Kondisi ${at(h)}`;
   renderStats([
-    ['Suhu terasa', h.feels, '°C'],
-    ['Hujan', h.rainProb, '%'],
-    ['PM2,5', h.pm25, 'µg'],
+    ['Suhu terasa', h.feels, '°', (v) => step(v, [[28, 'Nyaman'], [32, 'Hangat'], [36, 'Panas'], [99, 'Sangat panas']])],
+    ['Hujan', h.rainProb, '%', (v) => step(v, [[29, 'Kecil kemungkinan'], [59, 'Mungkin hujan'], [100, 'Siap-siap basah']])],
+    ['PM2,5', h.pm25, '', (v) => step(v, [[15, 'Bersih'], [35, 'Sedang'], [55, 'Tinggi'], [9999, 'Sangat tinggi']])],
+    ['Indeks UV', h.uv, '', (v) => step(Math.round(v), [[2, 'Rendah'], [5, 'Sedang, pakai tabir surya'], [7, 'Tinggi, pakai topi'], [99, 'Sangat tinggi']])],
   ]);
 
   const none = 'tidak ada data';
   const rainText = known(h.rainProb) ? `${num(h.rainProb)}%, ${num(h.rainMm ?? 0, 1)} mm` : none;
-  $('detail-title').textContent = `Rincian skor jam ${jam(h.hour)} sampai ${jam(h.end)}`;
+  $('detail-title').textContent = `Skor ${h.comfort} dari 100, ${grade(h.comfort).toLowerCase()}`;
   renderDetail([
     ['Suhu terasa', known(h.feels) ? `${num(h.feels)}°C` : none, h.cuts.heat],
     ['Hujan', h.storm ? `${rainText}, petir` : rainText, h.cuts.rain + h.cuts.storm],
@@ -218,9 +264,15 @@ function renderHour() {
     ['Indeks UV', known(h.uv) ? num(h.uv) : none, h.cuts.uv],
     ['Angin', known(h.wind) ? `${num(h.wind)} km/jam` : none, h.cuts.wind],
     ['Cahaya', h.isDay ? 'terang' : 'gelap', h.cuts.dark],
-    ['Waktu', h.why || 'wajar', h.cuts.habit],
   ]);
 }
+
+// Hitung mundur ikut berjalan. Saat jam berganti semuanya dihitung ulang.
+setInterval(() => {
+  if (document.hidden || !view) return;
+  const now = localNow(state.forecast.utcOffset);
+  if (now.hour !== view.now.hour || now.date !== view.now.date) renderWhen(); else renderAnswer();
+}, 3e4);
 
 // Angka berputar ke nilai baru, seperti papan skor.
 function countTo(node, value, animate = true) {
@@ -240,12 +292,13 @@ function countTo(node, value, animate = true) {
 
 function renderStats(rows) {
   const box = $('stats');
-  if (!box.children.length) box.append(...rows.map(([name, , unit]) => el('div', {}, el('dt', { textContent: name }), el('dd', {}, '0', el('small', { textContent: unit })))));
-  rows.forEach(([, value], i) => {
-    const [text, unit] = box.children[i].lastChild.childNodes;
+  if (!box.children.length) box.append(...rows.map(([name, , unit]) => el('div', {}, el('dt', { textContent: name }), el('dd', {}, '0', el('span', { textContent: unit })), el('dd', { className: 'word' }))));
+  rows.forEach(([, value, , word], i) => {
+    const [, big, note] = box.children[i].children;
+    const [text, unit] = big.childNodes;
     unit.hidden = !known(value);
-    // Saat jam digeser angkanya langsung berganti, supaya tidak tertinggal dari jari.
-    if (known(value)) countTo(text, value, state.picked === null); else { cancelAnimationFrame(text.frame); text.data = '–'; }
+    note.textContent = known(value) ? word(value) : 'Tidak ada data';
+    if (known(value)) countTo(text, value); else { cancelAnimationFrame(text.frame); text.data = '–'; }
   });
 }
 
@@ -262,8 +315,6 @@ function renderDetail(rows) {
     m.firstChild.style.transform = `scaleX(${Math.min(1, cut / 50)})`;
   });
 }
-
-$('back').addEventListener('click', () => { track.moveTo(view.scored.indexOf(view.best)); $('hour').focus({ preventScroll: true }); });
 
 /* ---------- Udara sekarang ---------- */
 
@@ -529,7 +580,15 @@ const EASE = 'cubic-bezier(.32, .72, 0, 1)';
 const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function initMap() {
-  if (!window.maplibregl) { $('map-status').textContent = 'Peta tidak bisa dimuat. Periksa koneksi, lalu buka ulang app.'; return; }
+  if (!window.maplibregl) {
+    // Pustaka peta dimuat terpisah supaya jawaban di halaman depan tidak ikut menunggu.
+    const lib = $('maplib');
+    const fail = () => { $('map-status').textContent = 'Peta tidak bisa dimuat. Periksa koneksi, lalu buka ulang app.'; };
+    if (lib.dataset.failed) { fail(); return; }
+    lib.onload = () => { if (!map && current === 'rute') initMap(); };
+    lib.addEventListener('error', fail, { once: true });
+    return;
+  }
   try {
     map = new maplibregl.Map({
       container: 'map',
@@ -909,15 +968,16 @@ function renderDistance() {
 
 radios('activity', Object.entries(ACTIVITIES).map(([k, a]) => [k, a.label]), state.activity, (k) => {
   state.activity = k;
-  track.setKind(k);
   state.picked = null;
   savePrefs();
   renderDistance();
   clearRoutes();
   if (state.forecast) renderWhen();
 });
-radios('time', Object.entries(TIMES).map(([k, t]) => [k, t.label]), state.time, (k) => {
-  state.time = k;
+$('time').append(...Object.entries(TIMES).map(([value, t]) => el('option', { value, textContent: t.label })));
+$('time').value = state.time;
+$('time').addEventListener('change', (e) => {
+  state.time = e.target.value;
   state.picked = null;
   savePrefs();
   if (state.forecast) renderWhen();
@@ -943,6 +1003,18 @@ function placeTab(still) {
   if (still) { void tabThumb.offsetWidth; tabThumb.style.transition = ''; }
 }
 new ResizeObserver(() => placeTab(true)).observe(document.querySelector('.tabs'));
+// Judul besar mengecil ke bilah atas saat halaman digulir, seperti di iOS.
+const bar = document.querySelector('.bar');
+const titleSeen = new IntersectionObserver(([e]) => bar.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 80), { rootMargin: '-64px 0px 0px' });
+function watchTitle() {
+  const h1 = document.querySelector(`#view-${current} h1`);
+  $('bar-title').textContent = h1.textContent;
+  bar.classList.remove('on');
+  titleSeen.disconnect();
+  titleSeen.observe(h1);
+}
+// Bilah status iPhone ikut warna latar.
+const tint = () => { document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#f2f2f7'; };
 function showView() {
   const next = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jam';
   if (next === current) return;
@@ -953,6 +1025,7 @@ function showView() {
   current = next;
   if (next !== 'tempat') $(`activity-${next}`).append($('activity'));
   tint();
+  watchTitle();
   placeTab(first);
   if (!first) {
     scrollTo({ top: 0, behavior: 'instant' });
@@ -968,9 +1041,7 @@ function showView() {
 addEventListener('hashchange', showView);
 
 $('place-name').textContent = $('start-name').textContent = state.place.name;
-track.setKind(state.activity);
 renderDistance();
-renderStats([['Suhu terasa', null, '°C'], ['Hujan', null, '%'], ['PM2,5', null, 'µg']]);
 loadForecast();
 loadAir();
 loadSpots();

@@ -116,6 +116,7 @@ export function mergeHours(weather, air) {
     wind: w.wind_speed_10m[i],
     uv: w.uv_index[i],
     isDay: w.is_day[i] === 1 && w.is_day[i + 1] === 1,
+    code: w.weather_code?.[i] ?? null,
     storm: (w.weather_code?.[i] ?? 0) >= 95,
     pm25: pm.get(time) ?? null,
     // Open-Meteo mencatat hujan untuk satu jam SEBELUM cap waktu.
@@ -127,7 +128,7 @@ export function mergeHours(weather, air) {
 // Jam di lokasi yang dipilih, bukan jam perangkat.
 export function localNow(utcOffsetSeconds, nowMs = Date.now()) {
   const iso = new Date(nowMs + utcOffsetSeconds * 1000).toISOString();
-  return { date: iso.slice(0, 10), hour: Number(iso.slice(11, 13)) };
+  return { date: iso.slice(0, 10), hour: Number(iso.slice(11, 13)), minute: Number(iso.slice(14, 16)) };
 }
 
 export function hoursFor(hours, date, now) {
