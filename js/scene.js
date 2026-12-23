@@ -16,6 +16,12 @@ const PIXELS = 1024;
 const LATE = 'Peta 3D belum bisa dimuat. Periksa koneksi, lalu buka lagi.';
 const NO_LABEL = /^(poi_|highway-shield|road_shield|road_one_way|airport|highway-name-path|label_other|waterway_line)/;
 
+export const GESTURES = {
+  'CooperativeGesturesHandler.WindowsHelpText': 'Tahan Ctrl sambil scroll untuk zoom peta',
+  'CooperativeGesturesHandler.MacHelpText': 'Tahan ⌘ sambil scroll untuk zoom peta',
+  'CooperativeGesturesHandler.MobileHelpText': 'Pakai dua jari untuk menggeser peta',
+};
+
 let scene = null;
 
 function ring({ lat, lon }, radius) {
@@ -117,7 +123,7 @@ function shadowPainter(map) {
 
 const clock = (h) => `${String(Math.floor(h)).padStart(2, '0')}.${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
-function start({ title, sub, place, route, hour }) {
+function start({ title, sub, place, route, hour, inside }) {
   const say = (text) => { $('scene-status').textContent = text; $('scene-status').hidden = !text; };
   const path = route && walker(route);
   const zone = zoneOf(place);
@@ -142,8 +148,11 @@ function start({ title, sub, place, route, hour }) {
     map = new maplibregl.Map({
       container: 'scene-map',
       style: 'https://tiles.openfreemap.org/styles/liberty',
-      ...(box ? { bounds: box, fitBoundsOptions: { padding: 70, pitch: 60, bearing: -20, maxZoom: 16 } } : { center: [place.lon, place.lat], zoom: 15.8, pitch: 71, bearing: -30 }),
+      ...(box ? { bounds: box, fitBoundsOptions: { padding: inside ? { top: 80, bottom: 90, left: 40, right: 40 } : 70, pitch: 60, bearing: -20, maxZoom: 16 } } : { center: [place.lon, place.lat], zoom: 15.8, pitch: 71, bearing: -30 }),
       maxPitch: 78,
+      // Di dalam kartu, satu jari tetap menggulir halaman.
+      cooperativeGestures: !!inside,
+      locale: GESTURES,
       pixelRatio: Math.min(2, devicePixelRatio || 1),
       fadeDuration: 0,
       attributionControl: false,
@@ -283,8 +292,9 @@ function start({ title, sub, place, route, hour }) {
     light();
     refresh(true);
     say('');
+    $('scene-body').classList.add('ready');
     document.querySelector('#scene-map .maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
-    map.once('idle', () => { refresh(true); if (!path && !calmMotion() && scene?.map === map) play(true); });
+    map.once('idle', () => { refresh(true); if ((!path || inside) && !calmMotion() && scene?.map === map) play(true); });
   });
   map.on('sourcedata', (e) => {
     if (e.sourceId !== 'openmaptiles' || !e.tile || !ready) return;
@@ -294,7 +304,7 @@ function start({ title, sub, place, route, hour }) {
   map.on('moveend', () => refresh());
   map.on('error', (e) => { if (!ready) { console.warn('Peta 3D:', e.error); say(LATE); } });
   const late = setTimeout(() => { if (!ready) say(LATE); }, 20000);
-  for (const type of ['mousedown', 'touchstart', 'wheel']) map.on(type, () => { if (playing) play(false); });
+  for (const type of ['dragstart', 'zoomstart', 'rotatestart', 'pitchstart']) map.on(type, (e) => { if (playing && e.originalEvent) play(false); });
   light();
   return {
     map,
@@ -313,25 +323,55 @@ const library = () => new Promise((done, fail) => {
   else { lib.addEventListener('load', done, { once: true }); lib.addEventListener('error', fail, { once: true }); }
 });
 
-export async function openScene(what) {
-  const box = $('scene');
-  scene?.stop();
-  scene = null;
+// Tanpa host, peta 3D memenuhi layar. Dengan host, ia bermain di dalam kartu peta itu.
+let host = null;
+let opener = null;
+const isOpen = () => !!host || $('scene').open;
+
+export async function openScene(what, card = null) {
+  closeScene();
+  opener = document.activeElement;
+  const body = $('scene-body');
   $('scene-play').disabled = true;
   $('scene-play').textContent = what.route ? 'Putar rute' : 'Putar kamera';
   $('scene-status').hidden = false;
   $('scene-status').textContent = 'Memuat peta 3D';
-  box.showModal();
+  body.classList.remove('ready');
+  body.classList.toggle('with-route', !!what.route);
+  if (card) {
+    host = card;
+    host.append(body);
+    host.classList.add('live');
+    host.scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
+    $('scene-close').focus({ preventScroll: true });
+  } else $('scene').showModal();
   try {
     await library();
-    if (box.open) scene = start(what);
+    if (isOpen() && host === card) scene = start({ ...what, inside: !!card });
   } catch {
     $('scene-status').textContent = LATE;
   }
 }
 
-$('scene-close').addEventListener('click', () => $('scene').close());
-$('scene').addEventListener('close', () => { scene?.stop(); scene = null; });
+function end() {
+  scene?.stop();
+  scene = null;
+  if (!host) return;
+  host.classList.remove('live');
+  host = null;
+  $('scene').append($('scene-body'));
+}
+export function closeScene() {
+  if ($('scene').open) { $('scene').close(); end(); return; }
+  if (!host) return;
+  const back = $('scene-body').contains(document.activeElement);
+  end();
+  if (back && opener?.isConnected) opener.focus({ preventScroll: true });
+}
+
+$('scene-close').addEventListener('click', closeScene);
+$('scene').addEventListener('close', () => { if (!isOpen()) end(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && host) closeScene(); });
 $('scene-play').addEventListener('click', () => scene?.toggle());
 $('scene-time').addEventListener('input', () => scene?.light());
 $('scene-range').addEventListener('input', (e) => scene?.seek(Number(e.target.value)));

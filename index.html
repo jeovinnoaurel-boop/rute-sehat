@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-view="jam">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -40,6 +40,7 @@
 </dialog>
 
 <dialog id="scene" class="scene" aria-labelledby="scene-title">
+  <div id="scene-body" class="scene-body">
   <div id="scene-map" class="scene-map"></div>
   <p id="scene-status" class="scene-status glass" role="status"></p>
   <div class="scene-top">
@@ -58,28 +59,35 @@
     <input id="scene-time" type="range" min="0" max="23.75" step="0.25" value="6">
     <p class="scene-note">Bayangan hanya dari gedung, pohon belum terhitung. Gedung tanpa data tinggi digambar 5 m, dan tanah dibuat 1,5 kali lebih curam.</p>
   </div>
+  </div>
 </dialog>
 
 <main>
 <section id="view-jam" class="view" aria-labelledby="question">
+  <section id="answer" class="hero" aria-labelledby="headline">
+    <canvas id="person" class="person" aria-hidden="true"></canvas>
+    <div class="wrap hero-in">
+      <div class="hero-text">
+        <h1 id="question">Kapan enaknya lari?</h1>
+        <h2 id="headline">Sebentar</h2>
+        <p id="reason">Mengambil prakiraan cuaca dan polusi.</p>
+        <p id="deadline" class="deadline" hidden></p>
+        <p id="now" class="sr"></p>
+        <p id="announce" class="sr" role="status"></p>
+      </div>
+      <div id="stage" class="stage"><button id="person-pause" type="button" class="person-pause" aria-label="Jeda animasi" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button></div>
+      <div class="hero-act">
+        <div id="activity-jam" class="activity-slot"><fieldset id="activity"><legend class="sr">Aktivitas</legend></fieldset></div>
+        <a id="go" class="pill" href="#rute" hidden>Cari rute</a>
+        <button id="retry" type="button" class="pill" hidden>Coba lagi</button>
+        <button id="more" type="button" class="more" hidden>Prakiraan per jam<svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button>
+      </div>
+    </div>
+  </section>
   <div class="wrap">
-    <h1 id="question">Waktunya lari?</h1>
-    <p class="lead">Dihitung dari cuaca dan polusi di tempatmu.</p>
-    <div id="activity-jam" class="activity-slot"><fieldset id="activity"><legend class="sr">Aktivitas</legend></fieldset></div>
-    <section id="answer" class="answer" aria-labelledby="headline">
-      <canvas id="person" class="person" aria-hidden="true"></canvas>
-      <button id="person-pause" type="button" class="person-pause" aria-label="Jeda animasi" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button>
-      <p id="now" class="now"></p>
-      <h2 id="headline">Sebentar</h2>
-      <p id="reason">Mengambil prakiraan cuaca dan polusi.</p>
-      <p id="deadline" class="deadline" hidden></p>
-      <a id="go" class="pill" href="#rute" hidden>Cari rute</a>
-      <button id="retry" type="button" class="pill" hidden>Coba lagi</button>
-      <p id="announce" class="sr" role="status"></p>
-    </section>
     <div id="forecast" hidden>
       <h2 id="hours-title" class="section">Prakiraan per jam</h2>
-      <div class="group">
+      <div class="group flat">
         <ul id="hours" class="hours" aria-labelledby="hours-title"></ul>
         <p id="stakes" class="stakes" hidden></p>
       </div>
@@ -114,7 +122,7 @@
     <div class="map-side">
       <h1 id="where-title">Rute memutar</h1>
       <p class="note">Mulai dan selesai di <strong id="start-name"></strong>. Ketuk peta untuk memindahkannya, atau <a href="#tempat">pilih tempat lari</a>.</p>
-      <div class="map-box">
+      <div id="map-box" class="map-box">
         <div id="map" class="map"><p id="map-status">Memuat peta</p></div>
         <button id="open-3d" type="button" class="open-3d glass"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.500 20.500 7v10L12 21.500 3.500 17V7L12 2.500Zm0 9.500 8.500-5M12 12 3.500 7M12 12v9.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Lihat 3D</button>
       </div>

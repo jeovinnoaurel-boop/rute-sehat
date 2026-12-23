@@ -25,3 +25,10 @@ export function skyAt(hour, wet = 0) {
   const t = (h - h0) / (h1 - h0);
   return a.map((c, k) => mix(mix(c, b[k], t), parse(RAIN), wet * 0.4));
 }
+
+// Warna tanah dan dasar halaman, cukup gelap untuk teks putih.
+const LAND = [['#10262f', '#07111b'], ['#1f684c', '#0b372a']].map((r) => r.map(parse));
+export function landAt(hour, wet = 0) {
+  const day = clamp(Math.min((hour - 5) / 2, (18.8 - hour) / 2), 0, 1);
+  return LAND[0].map((c, k) => mix(mix(c, LAND[1][k], day), parse('#26353a'), wet * (k ? 0.12 : 0.3)));
+}

@@ -1,10 +1,10 @@
 import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
 import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
 import { along, distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
-import { skyAt } from './sky.js';
+import { landAt, skyAt } from './sky.js';
 import { createFigure, svg } from './figure.js';
 import { createPerson } from './person.js';
-import { openScene } from './scene.js';
+import { closeScene, GESTURES, openScene } from './scene.js';
 import { TYPES, loadSpotData, around, nearest, pickSpots, searchSpots, lapsFor, verdict, hoursText, parksNear } from './spots.js';
 import { photosAlong, photoOf } from './photos.js';
 import { aqiInfo, createMeter } from './air.js';
@@ -91,7 +91,7 @@ async function loadForecast() {
   const { lat, lon } = state.place;
   const q = `latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&timezone=auto&forecast_days=3`;
   $('retry').hidden = true;
-  $('go').hidden = $('deadline').hidden = $('forecast').hidden = true;
+  $('go').hidden = $('deadline').hidden = $('forecast').hidden = $('more').hidden = true;
   $('now').textContent = '';
   $('headline').textContent = 'Sebentar';
   $('reason').textContent = 'Mengambil prakiraan cuaca dan polusi.';
@@ -129,9 +129,8 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const both = (list) => list.join(' dan ');
 
 function renderWhen() {
-  $('question').textContent = `Waktunya ${ACTIVITIES[state.activity].verb}?`;
-  if (current === 'jam') $('bar-title').textContent = $('question').textContent;
-  $('forecast').hidden = !state.forecast;
+  $('question').textContent = `Kapan enaknya ${ACTIVITIES[state.activity].verb}?`;
+  $('forecast').hidden = $('more').hidden = !state.forecast;
   if (!state.forecast) {
     view = null;
     paint(new Date().getHours(), 0);
@@ -153,8 +152,8 @@ function renderWhen() {
   $('announce').textContent = `${$('headline').textContent}. ${$('reason').textContent}`;
 }
 
-// Orang 3D di kartu jawaban, mengikuti aktivitas dan cahaya jam sekarang.
-const person = createPerson($('person'));
+// Pemandangan di halaman depan mengikuti aktivitas, jam, dan cuaca sekarang.
+const person = createPerson($('person'), $('stage'));
 if (person) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = false;
@@ -168,14 +167,22 @@ if (person) {
     $('person-pause').ariaLabel = paused ? 'Jalankan animasi' : 'Jeda animasi';
     $('person-pause').querySelector('path').setAttribute('d', paused ? 'M8 5v14l11-7z' : 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z');
   });
+  // Kamera mengitari orangnya selama halaman digulir.
+  addEventListener('scroll', () => { if (current === 'jam' && !calm.matches) person.orbit(Math.min(1, Math.max(0, scrollY / innerHeight))); }, { passive: true });
 } else $('person').hidden = true;
 
 const dayWord = (h) => (h.date === view.now.date ? '' : 'besok ');
 const at = (h) => `${dayWord(h)}jam ${jam(h.hour)}`;
 
-function paint(hour, wet) {
-  person?.light(hour);
-  $('answer').style.background = `linear-gradient(${skyAt(hour, wet).map((c) => `rgb(${c.map(Math.round).join(' ')})`).join(', ')})`;
+let skyTop = '#14597f';
+const rgb = (c) => `rgb(${c.map(Math.round).join(' ')})`;
+function paint(hour, wet, cloud = 0, rain = 0) {
+  const [[top, low], [land, foot]] = [skyAt(hour, wet), landAt(hour, wet)];
+  const css = document.documentElement.style;
+  Object.entries({ top, low, land, foot }).forEach(([k, c]) => css.setProperty(`--sky-${k}`, rgb(c)));
+  skyTop = `#${top.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+  if (current === 'jam') tint();
+  person?.light(hour, { top, low, land, foot, cloud, rain });
 }
 
 function countdown(min) {
@@ -195,7 +202,7 @@ function renderAnswer() {
   const text = {
     go: ['Berangkat sekarang', `Cuaca dan udaranya ${h?.comfort >= 80 ? 'enak' : 'lumayan'} untuk ${ACTIVITIES[state.activity].verb}: ${h && fresh(h)}.`],
     ok: ['Bisa sekarang', `${why.length ? `Sekarang ${both(why)}. ` : ''}${pick && cap(at(pick))} lebih enak: ${pick && fresh(pick)}.`],
-    wait: [pick && (pick.date === now.date ? `Tunggu sampai jam ${jam(pick.hour)}` : `Tunggu besok jam ${jam(pick.hour)}`), `${blocked}. Nanti ${pick?.comfort >= 60 ? '' : 'masih kurang nyaman, tapi paling mendingan: '}${pick && fresh(pick)}.`],
+    wait: [pick && (pick.date === now.date ? `Nanti jam ${jam(pick.hour)}` : `Besok jam ${jam(pick.hour)}`), `${blocked}. Jam ${pick && jam(pick.hour)} ${pick?.comfort >= 60 ? '' : 'masih kurang nyaman, tapi paling mendingan: '}${pick && fresh(pick)}.`],
     meh: ['Bisa, tapi kurang nyaman', `${blocked}. Menunggu sampai besok tidak banyak menolong, jadi pilih yang ringan saja.`],
     inside: ['Olahraga di dalam dulu', `${blocked}. Sampai besok belum ada jam yang nyaman di luar.`],
   }[mode];
@@ -212,7 +219,8 @@ function renderAnswer() {
   $('go').hidden = mode === 'inside';
   $('go').textContent = mode === 'wait' ? 'Siapkan rutenya' : 'Cari rute';
   $('retry').hidden = true;
-  paint(now.hour + now.minute / 60, Math.min(1, Math.max(0, ((h?.rainProb ?? 0) - 45) / 45)));
+  const icon = h && iconOf(h);
+  paint(now.hour + now.minute / 60, Math.min(1, Math.max(0, ((h?.rainProb ?? 0) - 45) / 45)), { cloud: 0.6, rain: 1, storm: 1 }[icon] ?? 0, { rain: 0.7, storm: 1 }[icon] ?? 0);
 
   const s = stakes(list, pick);
   $('stakes').hidden = !s;
@@ -758,8 +766,10 @@ function drawSpots() {
 const bestHour = () => (view?.advice.mode === 'go' || !view?.advice.pick ? view?.now.hour ?? new Date().getHours() : view.advice.pick.hour);
 $('open-3d').addEventListener('click', () => {
   const r = state.routes[state.route];
-  openScene({ title: r ? titleOf(r) : placeLabel(), sub: r ? `${num(r.meters / 1000, 1)} km memutar` : 'Sekitar titik awalmu', place: state.place, route: r, hour: bestHour() });
+  if (r) playRoute(r); else openScene({ title: placeLabel(), sub: 'Sekitar titik awalmu', place: state.place, hour: bestHour() }, $('map-box'));
 });
+// Rute dimainkan di kartu petanya, jadi tidak perlu pindah halaman.
+const playRoute = (r) => openScene({ title: titleOf(r), sub: `${num(r.meters / 1000, 1)} km memutar`, place: state.place, route: r, hour: bestHour() }, $('map-box'));
 
 let map = null;
 let marker = null;
@@ -790,11 +800,7 @@ function initMap() {
       zoom: 14,
       cooperativeGestures: true,
       attributionControl: { compact: true },
-      locale: {
-        'CooperativeGesturesHandler.WindowsHelpText': 'Tahan Ctrl sambil scroll untuk zoom peta',
-        'CooperativeGesturesHandler.MacHelpText': 'Tahan ⌘ sambil scroll untuk zoom peta',
-        'CooperativeGesturesHandler.MobileHelpText': 'Pakai dua jari untuk menggeser peta',
-      },
+      locale: GESTURES,
     });
   } catch {
     $('map-status').textContent = 'Perangkat ini tidak bisa menampilkan peta.';
@@ -836,6 +842,7 @@ function setLine(coords) {
 
 // Garis digambar mengikuti arah larinya.
 function drawRoute() {
+  closeScene();
   if (!mapReady || $('view-rute').hidden) return;
   cancelAnimationFrame(lineFrame);
   const r = state.routes[state.route];
@@ -985,8 +992,8 @@ function renderRoutes() {
     });
     const li = el('li', {}, head);
     if (on) {
-      const play = el('button', { type: 'button', className: 'primary play', textContent: 'Lihat 3D' });
-      play.addEventListener('click', () => openScene({ title: titleOf(r), sub: `${num(r.meters / 1000, 1)} km memutar`, place: state.place, route: r, hour: bestHour() }));
+      const play = el('button', { type: 'button', className: 'primary play', textContent: 'Putar di peta' });
+      play.addEventListener('click', () => playRoute(r));
       const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX' });
       gpx.addEventListener('click', () => saveGpx(r));
       const body = el('div', { className: 'route-body' }, el('div', { className: 'actions' }, play, gpx), streetList(r), photoStrip(r));
@@ -1112,6 +1119,7 @@ $('time').addEventListener('change', (e) => {
 });
 $('sensitive').checked = state.sensitive;
 $('sensitive').addEventListener('change', (e) => { state.sensitive = e.target.checked; savePrefs(); if (state.forecast) renderWhen(); });
+$('more').addEventListener('click', () => $('hours-title').scrollIntoView({ behavior: calmMotion() ? 'auto' : 'smooth' }));
 $('retry').addEventListener('click', loadForecast);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && state.forecast && Date.now() - state.forecast.savedAt > 36e5) loadForecast();
@@ -1134,15 +1142,17 @@ new ResizeObserver(() => placeTab(true)).observe(document.querySelector('.tabs')
 // Judul besar mengecil ke bilah atas saat halaman digulir, seperti di iOS.
 const bar = document.querySelector('.bar');
 const titleSeen = new IntersectionObserver(([e]) => bar.classList.toggle('on', !e.isIntersecting && e.boundingClientRect.top < 80), { rootMargin: '-64px 0px 0px' });
+addEventListener('scroll', () => bar.classList.toggle('mid', scrollY > 6), { passive: true });
 function watchTitle() {
-  const h1 = document.querySelector(`#view-${current} h1`);
-  $('bar-title').textContent = h1.textContent;
+  // Di halaman depan bilahnya selalu memuat nama aplikasi, latarnya muncul setelah jawabannya lewat.
+  const h1 = current === 'jam' ? $('headline') : document.querySelector(`#view-${current} h1`);
+  $('bar-title').textContent = current === 'jam' ? 'Rute Sehat' : h1.textContent;
   bar.classList.remove('on');
   titleSeen.disconnect();
   titleSeen.observe(h1);
 }
 // Bilah status iPhone ikut warna latar.
-const tint = () => { document.querySelector('meta[name=theme-color]').content = dark ? '#000000' : '#f2f2f7'; };
+const tint = () => { document.querySelector('meta[name=theme-color]').content = current === 'jam' ? skyTop : dark ? '#000000' : '#f2f2f7'; };
 function showView() {
   const next = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jam';
   if (next === current) return;
@@ -1151,6 +1161,7 @@ function showView() {
   document.querySelectorAll('.tabs a').forEach((a) => (a.hash === `#${next}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const first = current === null;
   current = next;
+  document.documentElement.dataset.view = next;
   if (next !== 'tempat') $(`activity-${next}`).append($('activity'));
   tint();
   watchTitle();
@@ -1163,7 +1174,7 @@ function showView() {
       $(`view-${next}`).animate([{ opacity: 0, transform: `translateX(${side}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
     }
   }
-  if (next !== 'rute') return;
+  if (next !== 'rute') { closeScene(); return; }
   if (map) { map.resize(); drawRoute(); } else initMap();
 }
 addEventListener('hashchange', showView);
