@@ -150,3 +150,10 @@ export function toGpx(route, name) {
   const pts = route.coords.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('');
   return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rute Sehat" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${name}</name><trkseg>${pts}</trkseg></trk></gpx>`;
 }
+
+// Jarak kumulatif di tiap titik.
+export function along(coords) {
+  const at = [0];
+  for (let i = 1; i < coords.length; i++) at.push(at[i - 1] + distance(coords[i - 1], coords[i]));
+  return at;
+}

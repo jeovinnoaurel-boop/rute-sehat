@@ -1,0 +1,144 @@
+# Tempat lari yang disebut artikel lokal. Format: nama | kota | pola nama di OpenStreetMap (boleh beberapa) | jenis | =lat,lon (opsional)
+# Artikel per kota ada di baris yang diawali @.
+@Bandung https://www.detik.com/jabar/wisata/d-6243476/10-rekomendasi-tempat-jogging-di-bandung-olahraga-makin-asik https://www.orami.co.id/magazine/rekomendasi-tempat-jogging-di-bandung https://www.popbela.com/lifestyle/travel/rekomendasi-tempat-lari-di-bandung-00-rxg23-9lm1k4
+Lapangan Gasibu|Bandung|gasibu|lapangan|=-6.90113,107.61993
+Taman Tegallega|Bandung|tegal ?l?ega|taman kota|=-6.93401,107.60333
+GOR Saparua|Bandung|saparua|gelanggang olahraga|=-6.90865,107.61622
+Taman Balai Kota Bandung|Bandung|taman (balai ?kota|merdeka|sejarah)|taman kota
+Taman Lansia|Bandung|taman lansia|taman kota
+Kiara Artha Park|Bandung|kiara art?ha|taman kota
+Stadion Gelora Bandung Lautan Api|Bandung|bandung lautan api|kompleks stadion
+Saraga ITB|Bandung|saraga|sabuga|lintasan lari
+Hutan Kota Babakan Siliwangi|Bandung|babakan siliwangi|hutan kota
+Tahura Ir. H. Djuanda|Bandung|d?juanda|hutan raya
+@Jakarta https://www.antaranews.com/berita/4297543/10-spot-olahraga-terfavorit-di-jakarta https://www.goodnewsfromindonesia.id/2025/07/16/9-tempat-joging-paling-seru-di-jakarta-bikin-semangat-olahraga https://www.orami.co.id/magazine/rekomendasi-tempat-jogging-di-jakarta
+Gelora Bung Karno|Jakarta|gelora bung karno|kompleks stadion|=-6.21860,106.80261
+Monas|Jakarta|monas|monumen nasional|taman kota|=-6.17540,106.82717
+Tebet Eco Park|Jakarta|tebet eco|taman kota|=-6.24037,106.85243
+Taman Suropati|Jakarta|suropati|taman kota|=-6.19941,106.83263
+Taman Menteng|Jakarta|taman menteng|taman kota
+Taman Langsat|Jakarta|langsat|taman kota|=-6.24401,106.79284
+Taman Mataram|Jakarta|taman mataram|taman kota
+Lapangan Banteng|Jakarta|lapangan banteng|taman kota|=-6.17026,106.83491
+Hutan Kota Srengseng|Jakarta|srengseng|hutan kota|=-6.21080,106.76468
+Allianz Ecopark Ancol|Jakarta|eco ?park|taman
+Setu Babakan|Jakarta|babakan|danau|=-6.34508,106.81953
+Taman Margasatwa Ragunan|Jakarta|ragunan|taman satwa
+Cattleya Park|Jakarta|cattleya|taman kota
+Jakarta International Stadium|Jakarta|jakarta international stadium|kompleks stadion
+@Tangerang https://www.antaranews.com/berita/4769445/10-tempat-jogging-nyaman-di-tangerang https://www.sinarmasland.com/news/tempat-jogging-bsd-city-paling-hits-untuk-morning-run https://health.detik.com/kebugaran/d-7542330/3-rekomendasi-tempat-jogging-di-sekitar-pamulang
+Scientia Square Park|Tangerang|scientia|taman|=-6.25768,106.61519
+Taman Kota 1 BSD|Tangerang|taman kota (1|i|bsd 1)\b|taman kota
+Taman Kota 2 BSD|Tangerang|taman kota (2|ii|bsd 2)\b|taman kota
+Bintaro Jaya Xchange Park|Tangerang|xchange|taman|=-6.28621,106.72901
+Bintaro Loop|Tangerang|bintaro loop|jalur lari|=-6.27533,106.70634
+Menteng Park Bintaro|Tangerang|menteng park|taman
+Danau Downtown Alam Sutera|Tangerang|downtown lake|danau downtown|danau|=-6.22564,106.65353
+Alun-Alun Pamulang|Tangerang|alun.*pamulang|alun-alun
+@Surabaya https://www.detik.com/jatim/berita/d-6229973/9-tempat-olahraga-di-surabaya-mana-yang-dekat-rumah-rek https://dorangadget.com/tempat-jogging-di-surabaya/
+Taman Bungkul|Surabaya|bungkul|taman kota|=-7.29122,112.73987
+Lapangan Thor|Surabaya|\bthor\b|lapangan|=-7.28713,112.73048
+Kebun Bibit Wonorejo|Surabaya|kebun bibit|wonorejo|taman kota|=-7.31230,112.78900
+Taman Harmoni|Surabaya|taman harmoni|taman kota
+Taman Mundu|Surabaya|taman mundu|taman kota
+Taman Prestasi|Surabaya|taman prestasi|taman kota
+@Yogyakarta https://www.goodnewsfromindonesia.id/2025/02/17/suka-olahraga-ini-5-tempat-jogging-di-jogja https://www.inews.id/regional/yogya/tempat-jogging-di-jogja https://dorangadget.com/tempat-jogging-di-jogja/
+Stadion Mandala Krida|Yogyakarta|mandala krida|kompleks stadion|=-7.79602,110.38410
+Alun-Alun Kidul|Yogyakarta|alun.*(kidul|selatan)|alun-alun|=-7.81184,110.36320
+Alun-Alun Lor|Yogyakarta|alun.*(lor|utara)|alun-alun|=-7.80385,110.36455
+Grha Sabha Pramana UGM|Yogyakarta|sabha pramana|kampus|=-7.77022,110.37796
+Embung Tambakboyo|Yogyakarta|tambak ?boyo|danau|=-7.75544,110.41434
+Embung Langensari|Yogyakarta|langensari|danau
+Embung Potorono|Yogyakarta|potorono|danau|=-7.83066,110.42056
+Lapangan Karang Kotagede|Yogyakarta|lapangan karang\b|lapangan
+@Semarang https://www.goodnewsfromindonesia.id/network/content/5-tempat-jogging-di-semarang-yang-jadi-favorit-warga-cocok-untuk-olahraga-pagi-dan-sore-w5n2eN https://www.detik.com/jateng/wisata/d-6229235/biar-ototmu-tak-tegang-berikut-5-tempat-olahraga-di-semarang https://dorangadget.com/tempat-jogging-di-semarang/
+GOR Tri Lomba Juang|Semarang|lomba juang|gelanggang olahraga|=-6.99031,110.41835
+Simpang Lima|Semarang|simpang lima|pancasila|alun-alun|=-6.99036,110.42296
+Taman Srigunting|Semarang|srigunting|taman kota|=-6.96794,110.42770
+Taman Tugu Muda|Semarang|tugu muda|taman kota|=-6.98432,110.40933
+Taman Indonesia Kaya|Semarang|indonesia kaya|taman kota
+Danau BSB|Semarang|danau bsb|bsb lake|danau|=-7.02700,110.32996
+@Bekasi https://health.detik.com/kebugaran/d-7227221/butuh-rekomendasi-tempat-lari-di-bekasi-yuk-tanya-akamsi
+Hutan Kota Bekasi|Bekasi|hutan kota (bekasi|patriot)|patriot bina bangsa|hutan kota|=-6.23511,106.99210
+Taman Hijau Pekayon|Bekasi|pekayon|taman kota
+@Depok https://health.detik.com/kebugaran/d-7542499/butuh-suasana-baru-cek-4-rekomendasi-tempat-jogging-seru-di-depok https://mojok.co/terminal/kampus-ui-tempat-jogging-terbaik-di-depok/
+Universitas Indonesia|Depok|universitas indonesia|kampus|=-6.36032,106.82719
+Taman Lembah Mawar|Depok|lembah mawar|taman kota
+Taman Lembah Gurame|Depok|lembah gurame|taman kota
+Taman Pemuda Pratama|Depok|pemuda pratama|taman kota|=-6.37139,106.80240
+@Bogor https://www.antaranews.com/berita/4297375/referensi-lokasi-jogging-terpopuler-di-bogor https://www.orami.co.id/magazine/tempat-jogging-di-bogor https://health.detik.com/kebugaran/d-7541541/3-rekomendasi-tempat-jogging-di-bogor-gampang-diakses-pakai-krl
+Kebun Raya Bogor|Bogor|kebun raya bogor|kebun raya|=-6.59830,106.79942
+Lapangan Sempur|Bogor|sempur|lapangan|=-6.59163,106.80079
+Stadion Pakansari|Bogor|pakansari|kompleks stadion
+Stadion Pajajaran|Bogor|stadion pajajaran|gor pajajaran|kompleks stadion
+Taman Kencana|Bogor|taman kencana|taman kota|=-6.58882,106.80186
+Taman Heulang|Bogor|heulang|taman kota
+Alun-Alun Kota Bogor|Bogor|alun.*bogor|alun-alun
+@Malang https://dorangadget.com/tempat-jogging-di-malang https://www.goodnewsfromindonesia.id/2025/02/27/rekomendasi-7-taman-di-kota-malang-cocok-untuk-bersantai
+Jalan Besar Ijen|Malang|besar ijen|jalan boulevard|=-7.97089,112.62244
+Stadion Gajayana|Malang|gajayana|kompleks stadion|=-7.97566,112.62507
+Lapangan Rampal|Malang|rampal|lapangan
+Taman Singha Merjosari|Malang|merjosari|singha|taman kota
+Alun-Alun Tugu|Malang|alun.*(tugu|bunder)|alun-alun
+Alun-Alun Merdeka|Malang|alun.*(merdeka|malang)|alun-alun
+@Solo https://www.idntimes.com/travel/destination/tempat-jogging-di-solo-c1c2-01-gcvvx-7wkp8y
+Stadion Manahan|Solo|manahan|kompleks stadion|=-7.55558,110.80650
+Stadion Sriwedari|Solo|sriwedari|kompleks stadion
+Alun-Alun Kidul Solo|Solo|alun.*(kidul|selatan)|alun-alun
+Taman Monumen 45 Banjarsari|Solo|monumen.*45|banjarsari|taman kota
+Taman Jayawijaya|Solo|jayawijaya|taman kota
+Taman Balekambang|Solo|balekambang|taman kota
+@Denpasar https://dorangadget.com/tempat-jogging-di-bali/ https://greatruns.com/bali-denpasar-area/ https://www.goodnewsfromindonesia.id/2024/11/04/taman-kota-lumintang-ruang-terbuka-hijau-favorit-di-tengah-kota-denpasar
+Bajra Sandhi Renon|Denpasar|bajra sand|margarana|renon|lapangan|=-8.67175,115.23389
+Lapangan Puputan Badung|Denpasar|puputan badung|lapangan
+Taman Kota Lumintang|Denpasar|lumintang|taman kota
+Desa Budaya Kertalangu|Denpasar|kertalangu|jalur sawah|=-8.64233,115.25630
+Pantai Sanur|Denpasar|pantai sanur|pantai|=-8.67379,115.26268
+@Medan https://pojoksatu.id/sumut/5-rekomendasi-taman-olahraga-di-kota-medan-gratis-dan-fasilitas-lengkap-cocok-untuk-jogging https://fahum.umsu.ac.id/info/rekomendasi-tempat-jogging-di-medan-yang-nyaman-dan-gratis-cocok-untuk-hidup-sehat/
+Lapangan Merdeka Medan|Medan|lapangan merdeka|lapangan|=3.59032,98.67866
+Taman Ahmad Yani|Medan|ahmad yani|taman kota
+Taman Gajah Mada|Medan|gajah mada|taman kota
+Taman Cadika|Medan|cadika|taman kota|=3.53058,98.65958
+@Makassar https://dorangadget.com/rekomendasi-tempat-jogging-di-makassar/ https://www.lamudi.co.id/journal/lima-jogging-track-seru-di-kota-makassar/
+Pantai Losari|Makassar|losari|pantai|=-5.14338,119.40756
+Lapangan Karebosi|Makassar|karebosi|lapangan|=-5.13477,119.41222
+Taman Pakui Sayang|Makassar|pakui|taman kota
+Taman Macan|Makassar|taman macan|taman kota
+Lapangan Hasanuddin|Makassar|lapangan hasanuddin|lapangan
+Center Point of Indonesia|Makassar|cent(er|re) point|kawasan pantai|=-5.14816,119.39589
+@Palembang https://rri.co.id/palembang/regional/2601870/stadion-wira-bhakti-pakri-jadi-pilihan-lokasi-jogging-yang-aman-dan-nyaman https://rri.co.id/palembang/kesehatan/2596208/jogging-track-jasdam-iisriwijaya-jadi-favorit-warga-berolahraga https://mojok.co/terminal/kambang-iwak-destinasi-healing-terbaik-di-palembang/
+Kambang Iwak|Palembang|kambang iwak|taman danau|=-2.98981,104.74599
+Jakabaring Sport City|Palembang|jakabaring|kompleks olahraga|=-3.01684,104.79629
+Stadion Wira Bhakti|Palembang|wira bh?akti|kompleks stadion
+@Pontianak https://www.inews.id/regional/kalbar/tempat-olahraga-di-pontianak-kalimantan-barat
+Taman Digulis Untan|Pontianak|digulis|untan|taman kota
+Taman Alun Kapuas|Pontianak|alun.*kapuas|taman kota
+@Banjarmasin https://dorangadget.com/tempat-jogging-di-banjarmasin/
+Taman Siring|Banjarmasin|siring|taman sungai|=-3.32821,114.59489
+Taman Kamboja|Banjarmasin|kamboja|taman kota
+@Pekanbaru https://www.rumah123.com/explore/kota-pekanbaru/taman-kota-pekanbaru/
+Taman Kota Pekanbaru|Pekanbaru|taman kota|taman kota
+Hutan Kota Pekanbaru|Pekanbaru|hutan kota|hutan kota
+Taman Tunjuk Ajar Integritas|Pekanbaru|tunjuk ajar|integritas|taman kota
+@Padang https://www.goodnewsfromindonesia.id/2026/01/30/spot-olahraga
+Pantai Purus|Padang|purus|pantai padang|pantai
+@Bandar Lampung https://www.inews.id/regional/lampung/5-tempat-jogging-di-bandar-lampung
+Stadion Pahoman|Bandar Lampung|pahoman|kompleks stadion
+Lapangan Kalpataru|Bandar Lampung|kalpataru|lapangan
+@Manado https://dorangadget.com/tempat-jogging-di-manado/
+Lapangan KONI Sario|Manado|koni|sario|lapangan
+Kawasan Megamas|Manado|megamas|kawasan pantai
+Malalayang Beach Walk|Manado|malalayang|jalur pantai|=1.45997,124.79937
+Godbless Park|Manado|god ?bless|taman kota
+@Tegal https://mojok.co/terminal/4-alasan-alun-alun-tegal-jadi-tempat-jogging-favorit-warga/
+Alun-Alun Tegal|Tegal|alun.*tegal|alun-alun|=-6.86748,109.13756
+# Pilihan awal app, belum ada artikel pendukung.
+@Balikpapan
+Lapangan Merdeka Balikpapan|Balikpapan|lapangan merdeka|lapangan|=-1.27960,116.81461
+# Car free day. Jadwal dari artikel, bisa berubah.
+@Car free day https://www.cnnindonesia.com/gaya-hidup/20261104173143-269-1423341/lokasi-car-free-day-bandung-waktu-dan-aturannya https://kabarjawa.com/berita/jadwal-car-free-day-di-jogja-solo-semarang-dan-surabaya-minggu-depan-catat-lokasi-dan-jam-operasionalnya
+CFD Sudirman Thamrin|Jakarta|car free day sudirman|!Minggu pagi. Cek jadwal terbaru sebelum berangkat.|car free day|=-6.21930,106.81243
+CFD Dago|Bandung|car free day dago|!Minggu pukul 06.00 sampai 10.00. Ada sumber yang menyebut hanya Minggu pertama dan ketiga, jadi cek jadwal terbaru.|car free day|=-6.89850,107.61270
+CFD Darmo|Surabaya|car free day darmo|!Minggu pukul 06.00 sampai 10.00. Cek jadwal terbaru sebelum berangkat.|car free day|=-7.28528,112.73973
+CFD Slamet Riyadi|Solo|car free day slamet|!Minggu pukul 05.00 sampai 09.00. Cek jadwal terbaru sebelum berangkat.|car free day|=-7.56830,110.81400
+CFD Jalan Pahlawan|Semarang|car free day pahlawan|!Minggu pagi. Cek jadwal terbaru sebelum berangkat.|car free day|=-6.99493,110.42066

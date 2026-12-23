@@ -1,11 +1,14 @@
 import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
 import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
-import { distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
+import { along, distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
 import { skyAt } from './sky.js';
 import { createFigure, svg } from './figure.js';
-import { SPOTS, nearest, parksNear } from './spots.js';
-import { photosAlong } from './photos.js';
+import { createPerson } from './person.js';
+import { openScene } from './scene.js';
+import { TYPES, loadSpotData, around, nearest, pickSpots, searchSpots, lapsFor, verdict, hoursText, parksNear } from './spots.js';
+import { photosAlong, photoOf } from './photos.js';
 import { aqiInfo, createMeter } from './air.js';
+import { nameAt } from './place.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'rute-sehat';
@@ -24,6 +27,8 @@ function el(tag, props = {}, ...children) {
 }
 
 const prefs = load('prefs') ?? {};
+// Versi lama menyimpan "Lokasiku" dan "Titik di peta". Sekarang dicari nama daerahnya.
+if (['Lokasiku', 'Titik di peta'].includes(prefs.place?.name)) prefs.place = { ...prefs.place, gps: prefs.place.name === 'Lokasiku', name: null };
 const state = {
   place: prefs.place ?? DEFAULT_PLACE,
   activity: ACTIVITIES[prefs.activity] ? prefs.activity : 'lari',
@@ -35,7 +40,7 @@ const state = {
   routes: [],
   route: 0,
   spots: [],
-  city: 'dekat',
+  scope: 'sekitar',
 };
 const savePrefs = () => save('prefs', { place: state.place, activity: state.activity, sensitive: state.sensitive, time: state.time });
 
@@ -148,10 +153,28 @@ function renderWhen() {
   $('announce').textContent = `${$('headline').textContent}. ${$('reason').textContent}`;
 }
 
+// Orang 3D di kartu jawaban, mengikuti aktivitas dan cahaya jam sekarang.
+const person = createPerson($('person'));
+if (person) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = false;
+  const still = () => { $('person-pause').hidden = calm.matches; person.calm(() => calm.matches); };
+  calm.addEventListener('change', still);
+  person.set(state.activity);
+  still();
+  $('person-pause').addEventListener('click', () => {
+    paused = !paused;
+    person.pause(paused);
+    $('person-pause').ariaLabel = paused ? 'Jalankan animasi' : 'Jeda animasi';
+    $('person-pause').querySelector('path').setAttribute('d', paused ? 'M8 5v14l11-7z' : 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z');
+  });
+} else $('person').hidden = true;
+
 const dayWord = (h) => (h.date === view.now.date ? '' : 'besok ');
 const at = (h) => `${dayWord(h)}jam ${jam(h.hour)}`;
 
 function paint(hour, wet) {
+  person?.light(hour);
   $('answer').style.background = `linear-gradient(${skyAt(hour, wet).map((c) => `rgb(${c.map(Math.round).join(' ')})`).join(', ')})`;
 }
 
@@ -326,7 +349,7 @@ let airAt = 0;
 
 async function loadAir() {
   const run = ++airRun;
-  const { name, lat, lon } = state.place;
+  const { lat, lon } = state.place;
   const key = `${lat.toFixed(3)},${lon.toFixed(3)}`;
   let air = null;
   let old = false;
@@ -338,7 +361,7 @@ async function loadAir() {
     if (kept?.key === key) { air = kept; old = true; }
   }
   if (run !== airRun) return;
-  $('air-gps').hidden = name === 'Lokasiku';
+  $('air-gps').hidden = state.place.gps === true;
   if (!air) {
     cancelAnimationFrame(airText.frame);
     airText.data = '–';
@@ -360,7 +383,7 @@ async function loadAir() {
   const parts = [known(air.pm25) && `PM2,5 ${num(air.pm25)} µg/m³`, known(air.pm10) && `PM10 ${num(air.pm10)} µg/m³`].filter(Boolean).join(', ');
   const clock = air.time.slice(11).replace(':', '.');
   const when = old ? `Kamu sedang offline. Data terakhir ${air.time.slice(8, 10)}/${air.time.slice(5, 7)} pukul ${clock}` : `Pukul ${clock}`;
-  $('air-note').textContent = `${when}, ${name}. ${parts}. Perkiraan model CAMS yang berganti tiap jam, bukan sensor di dekatmu.`;
+  $('air-note').textContent = `${when}, ${placeLabel()}. ${parts}. Perkiraan model CAMS yang berganti tiap jam, bukan sensor di dekatmu.`;
 }
 // Perbarui sendiri selama app terbuka.
 const freshAir = () => { if (!document.hidden && Date.now() - airAt > 10 * 6e4) loadAir(); };
@@ -380,9 +403,54 @@ function togglePlace(open) {
   sheet.showModal();
 }
 
+const coordText = ({ lat, lon }) => `${num(Math.abs(lat), 3)}° ${lat < 0 ? 'LS' : 'LU'}, ${num(Math.abs(lon), 3)}° ${lon < 0 ? 'BB' : 'BT'}`;
+const placeLabel = () => state.place.name ?? coordText(state.place);
+
+// Titik dari GPS atau peta belum punya nama, jadi dicari. Kalau gagal, koordinatnya yang tampil.
+let nameJob = null;
+function showPlaceName() {
+  nameJob?.abort();
+  $('place-name').textContent = $('start-name').textContent = state.place.name ?? 'Mencari nama lokasi';
+  if (state.place.name) return;
+  const place = state.place;
+  const job = nameJob = new AbortController();
+  let before = coordText(place);
+  const show = (text) => {
+    if (state.place !== place) return;
+    $('place-name').textContent = $('start-name').textContent = text;
+    $('air-note').textContent = $('air-note').textContent.replace(before, text);
+    before = text;
+  };
+  const ask = () => nameAt(place, AbortSignal.timeout(9000)).then((name) => {
+    if (!name) throw new Error('kosong');
+    if (state.place === place) { place.name = name; savePrefs(); show(name); }
+  });
+  ask().catch(async () => {
+    if (job.signal.aborted) return;
+    // Sementara layanannya lambat, pakai kota dari tempat terdekat yang sudah dikenal app.
+    const [spot] = nearest(await loadSpotData().catch(() => []), place, 8000, 1);
+    show(spot?.city ? `Sekitar ${spot.city}` : coordText(place));
+    setTimeout(() => { if (!job.signal.aborted) ask().catch(() => {}); }, 15000);
+  });
+}
+addEventListener('online', () => { if (!state.place.name) showPlaceName(); });
+
+// Kalau lokasi dipilih lewat GPS dan izinnya sudah ada, ikuti posisi terbaru saat app dibuka lagi.
+let gpsAt = Date.now();
+async function followGps() {
+  if (!state.place.gps || document.hidden || state.routes.length || !$('busy').hidden) return;
+  try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return; } catch { return; }
+  gpsAt = Date.now();
+  navigator.geolocation.getCurrentPosition(({ coords }) => {
+    if (!state.place.gps || state.routes.length || !$('busy').hidden) return;
+    if (distance([coords.longitude, coords.latitude], [state.place.lon, state.place.lat]) > 300) setPlace({ name: null, gps: true, lat: coords.latitude, lon: coords.longitude });
+  }, () => {}, { maximumAge: 60000, timeout: 12000 });
+}
+document.addEventListener('visibilitychange', () => { if (Date.now() - gpsAt > 5 * 6e4) followGps(); });
+
 function setPlace(place, { fly = true } = {}) {
   state.place = place;
-  $('place-name').textContent = $('start-name').textContent = place.name;
+  showPlaceName();
   savePrefs();
   clearRoutes();
   marker?.setLngLat([place.lon, place.lat]);
@@ -409,10 +477,9 @@ function showRecent() {
 
 $('place-btn').addEventListener('click', () => togglePlace(true));
 $('sheet-close').addEventListener('click', () => togglePlace(false));
-$('place-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget && e.clientY < e.target.getBoundingClientRect().top) togglePlace(false); });
 // Kepala sheet bisa ditarik ke bawah untuk menutup. Tombol Tutup dan Esc tetap ada.
-{
-  const sheet = $('place-sheet');
+for (const sheet of document.querySelectorAll('.sheet')) {
+  sheet.addEventListener('click', (e) => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) sheet.close(); });
   const head = sheet.querySelector('.sheet-head');
   let from = null;
   const end = (e) => {
@@ -420,7 +487,7 @@ $('place-sheet').addEventListener('click', (e) => { if (e.target === e.currentTa
     const far = e.type === 'pointerup' && e.clientY - from > 90;
     from = null;
     sheet.style.translate = sheet.style.transition = '';
-    if (far) togglePlace(false);
+    if (far) sheet.close();
   };
   head.addEventListener('pointerdown', (e) => {
     if (e.target.closest('button')) return;
@@ -462,7 +529,7 @@ $('gps-btn').addEventListener('click', () => {
   if (!navigator.geolocation) { status.textContent = 'Browser ini tidak mendukung lokasi.'; return; }
   status.textContent = 'Mencari posisimu.';
   navigator.geolocation.getCurrentPosition(
-    ({ coords }) => { status.textContent = ''; togglePlace(false); setPlace({ name: 'Lokasiku', lat: coords.latitude, lon: coords.longitude }); },
+    ({ coords }) => { status.textContent = ''; togglePlace(false); gpsAt = Date.now(); setPlace({ name: null, gps: true, lat: coords.latitude, lon: coords.longitude }); },
     (err) => { status.textContent = err.code === 1 ? 'Izin lokasi ditolak. Cari nama kota atau ketuk peta sebagai gantinya.' : 'Posisi tidak ditemukan. Coba lagi di tempat terbuka.'; },
     { enableHighAccuracy: true, timeout: 12000 },
   );
@@ -471,26 +538,34 @@ $('gps-btn').addEventListener('click', () => {
 /* ---------- Tempat olahraga ---------- */
 
 let spotJob = null;
+let everySpot = [];
+let nearby = [];
 async function loadSpots() {
   spotJob?.abort();
-  spotJob = null;
+  const job = spotJob = new AbortController();
   const { place } = state;
-  const popular = nearest(SPOTS, place, 15000);
-  if (popular.length) { showSpots(popular, ''); return; }
+  if (!everySpot.length) $('spots-lead').textContent = 'Memuat daftar tempat.';
+  try { everySpot = await loadSpotData(); } catch {
+    if (job === spotJob) showSpots([], 'Daftar tempat gagal dimuat. Periksa koneksi, lalu buka lagi tab ini.');
+    return;
+  }
+  if (job !== spotJob) return;
+  const { near } = around(everySpot, place);
+  if (near.length) { showSpots(near, ''); return; }
+
+  // Di luar Indonesia: ambil langsung dari data peta.
   const key = `${place.lat.toFixed(2)},${place.lon.toFixed(2)}`;
   const cached = load('parks');
-  const empty = 'Belum ada tempat tercatat di sekitar sini. Pilih kota lain di atas, atau tentukan titik awal di peta.';
-  const note = 'Kota ini belum ada di daftar populer. Yang tampil taman dan lintasan dari data peta, jadi belum tentu ramai pelari.';
-  if (cached?.key === key) { const near = nearest(cached.list, place, 6000); showSpots(near, near.length ? note : empty); return; }
+  const empty = 'Belum ada tempat tercatat di sekitar sini. Tentukan titik awal lain di peta.';
+  const show = (list) => { const got = nearest(list, place, 6000, Infinity); showSpots(got, got.length ? 'Daerah ini di luar daftar utama. Yang tampil taman dan lintasan dari data peta.' : empty); };
+  if (cached?.key === key && cached.list[0]?.key) { show(cached.list); return; }
   showSpots([], 'Mencari taman terdekat di data peta. Ini bisa sampai setengah menit, bagian lain tetap bisa dipakai.');
-  const job = spotJob = new AbortController();
   const timer = setTimeout(() => job.abort('lama'), 45000);
   try {
     const list = await parksNear(place, job.signal);
     if (job !== spotJob) return;
     save('parks', { key, list });
-    const near = nearest(list, place, 6000);
-    showSpots(near, near.length ? note : empty);
+    show(list);
   } catch {
     if (job === spotJob) showSpots([], 'Daftar taman gagal dimuat. Pilih titik awal langsung di peta.');
   } finally { clearTimeout(timer); }
@@ -500,7 +575,8 @@ const km = (m) => (m < 950 ? `${num(Math.round(m / 50) * 50)} m` : `${num(m / 10
 const atSpot = (s) => distance([s.lon, s.lat], [state.place.lon, state.place.lat]) < 150;
 
 function showSpots(list, note) {
-  state.spots = list;
+  nearby = list;
+  state.spots = pickSpots(list).slice(0, 60);
   state.spotNote = note;
   renderSpots();
   drawSpots();
@@ -517,43 +593,154 @@ function hillsFor(name) {
 }
 
 function cover(s) {
-  const box = el('div', { className: 'cover' }, hillsFor(s.name));
+  const box = el('span', { className: 'cover' }, hillsFor(s.name));
   if (s.photo) {
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
     img.addEventListener('load', () => img.classList.add('in'));
-    img.addEventListener('error', () => { img.remove(); box.parentElement?.querySelector('.credit')?.remove(); });
+    img.addEventListener('error', () => { img.remove(); box.closest('li, .sheet')?.querySelector('.credit')?.remove(); });
     img.src = s.photo.src;
     box.append(img);
   }
-  box.append(el('h2', { textContent: s.name }));
   return box;
 }
 
 const link = (href, textContent) => el('a', { href, textContent, target: '_blank', rel: 'noopener' });
 const credit = (p) => ['Foto: ', link(p.page, [p.by, p.license].filter(Boolean).join(', '))];
 
-function renderSpots() {
-  const near = state.city === 'dekat';
-  const list = near ? state.spots : nearest(SPOTS.filter((s) => state.city === 'semua' || s.city === state.city), state.place, Infinity, SPOTS.length);
-  $('spots-note').textContent = near ? state.spotNote ?? '' : '';
-  $('spots').replaceChildren(...list.map((s, i) => {
-    const here = atSpot(s);
-    const go = el('button', { type: 'button', className: 'secondary', textContent: here ? 'Lihat rute dari sini' : 'Mulai dari sini' });
-    go.setAttribute('aria-label', `${go.textContent}: ${s.name}`);
-    go.addEventListener('click', () => { startAt(s); location.hash = 'rute'; });
-    const kind = s.kind[0].toUpperCase() + s.kind.slice(1);
-    const body = el('div', { className: 'spot-body' }, el('p', { textContent: `${[kind, s.city].filter(Boolean).join(', ')}. ${here ? 'Ini titik awalmu.' : `${km(s.meters)} dari titik awalmu.`}` }));
-    if (s.photo) body.append(el('p', { className: 'credit' }, ...credit(s.photo)));
-    body.append(go);
-    const li = el('li', { className: here ? 'here' : '' }, cover(s), body);
-    li.style.setProperty('--i', Math.min(i, 6));
-    return li;
-  }));
+const saved = () => load('saved') ?? [];
+const isSaved = (s) => saved().some((x) => x.key === s.key);
+
+// Fakta singkat yang membantu memilih: jarak, lalu yang paling berguna untuk lari.
+function spotFacts(s) {
+  const loop = s.lap ? `lintasan ${num(s.lap)} m` : s.track ? 'ada lintasan lari' : s.path >= 300 ? `jalur ${km(s.path)}` : s.loop >= 200 ? `keliling ${km(s.loop)}` : '';
+  return [cap(s.kind), known(s.meters) && km(s.meters), loop].filter(Boolean).join(', ');
 }
 
-$('city').append(...[['dekat', 'Terdekat dariku'], ['semua', 'Semua kota'], ...[...new Set(SPOTS.map((s) => s.city))].sort().map((c) => [c, c])].map(([value, textContent]) => el('option', { value, textContent })));
-$('city').value = state.city;
-$('city').addEventListener('change', (e) => { state.city = e.target.value; renderSpots(); });
+const PAGE = 20;
+let shown = PAGE;
+function renderSpots() {
+  const query = $('spot-search').value.trim();
+  const { scope } = state;
+  const opts = { type: $('spot-type').value, sort: $('spot-sort').value };
+  const measure = (list) => nearest(list, state.place, Infinity, Infinity);
+  let list;
+  if (query) list = searchSpots(everySpot, query, state.place).filter(TYPES[opts.type].test);
+  else if (scope === 'populer') list = pickSpots(measure(everySpot.filter((s) => s.popular)), { ...opts, sort: 'dekat' });
+  else if (scope === 'simpan') list = pickSpots(measure(saved()), opts);
+  else list = pickSpots(nearby, opts);
+  if (query && opts.sort === 'dekat') list.sort((a, b) => a.meters - b.meters);
+
+  const cards = !query && scope === 'sekitar' && opts.type === 'semua' ? list.filter((s) => s.popular).slice(0, 8) : [];
+  const rest = list.filter((s) => !cards.includes(s));
+  const reach = nearby.length ? Math.ceil(Math.max(...nearby.map((s) => s.meters)) / 1000) : 0;
+  $('spots-lead').textContent = query ? (list.length ? `${list.length} tempat cocok dengan pencarianmu.` : `"${query}" tidak ditemukan. Coba kata yang lebih pendek atau nama kotanya.`)
+    : scope === 'populer' ? `${num(list.length)} tempat yang disebut artikel lari lokal, terdekat dulu.`
+      : scope === 'simpan' ? (list.length ? `${num(list.length)} tempat tersimpan di perangkat ini.` : 'Belum ada yang disimpan. Buka satu tempat, lalu ketuk Simpan.')
+        : nearby.length ? `${num(list.length)} tempat dalam ${reach} km dari titik awalmu.` : everySpot.length || state.spotNote ? '' : 'Memuat daftar tempat.';
+  $('spots-note').textContent = !query && scope === 'sekitar' ? state.spotNote ?? '' : '';
+  $('spot-sort').closest('.row').hidden = scope === 'populer' && !query;
+
+  $('pop-title').hidden = !cards.length;
+  $('spots').replaceChildren(...cards.map((s) => {
+    const b = el('button', { type: 'button', className: 'card' }, cover(s), el('span', { className: 'card-text' }, el('strong', { textContent: s.name }), el('span', { textContent: spotFacts(s) })));
+    b.addEventListener('click', () => openSpot(s));
+    const li = el('li', { className: atSpot(s) ? 'here' : '' }, b);
+    if (s.photo) li.append(el('p', { className: 'credit' }, ...credit(s.photo)));
+    return li;
+  }));
+  $('more-title').hidden = !cards.length || !rest.length;
+  $('spot-rows').replaceChildren(...rest.slice(0, shown).map(spotRow));
+  $('spot-more').hidden = rest.length <= shown;
+  $('spot-more').textContent = `Tampilkan ${Math.min(PAGE, rest.length - shown)} lagi`;
+}
+
+function spotRow(s) {
+  const b = el('button', { type: 'button', className: 'spot-row' },
+    el('span', { className: 'spot-text' }, el('strong', { textContent: s.name }), el('span', { textContent: [spotFacts(s), $('spot-search').value.trim() && s.city].filter(Boolean).join(', ') })),
+    el('span', { className: `tag${s.popular ? ' hot' : ''}`, textContent: s.popular ? 'Populer' : s.score >= 28 ? verdict(s) : '' }));
+  const arrow = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'm9 5 7 7-7 7' }));
+  b.append(arrow);
+  b.addEventListener('click', () => openSpot(s));
+  return el('li', {}, b);
+}
+
+/* Detail satu tempat */
+let opened = null;
+function openSpot(s) {
+  opened = s;
+  const box = $('spot-body');
+  $('spot-name').textContent = s.name;
+  const facts = [];
+  const round = lapsFor(s, state.km);
+  if (round) facts.push([s.lap ? 'Satu putaran lintasan' : 'Keliling area', `${s.lap ? 'sekitar ' : ''}${round.lap < 1000 ? `${num(round.lap)} m` : km(round.lap)}`, `${state.km} km sama dengan ${round.laps === 1 ? 'sekitar 1 putaran' : `${num(round.laps)} putaran`}`]);
+  if (s.track && !s.lap) facts.push(['Lintasan lari', 'Ada', '']);
+  if (s.path >= 200) facts.push(['Jalur kaki di dalam', km(s.path), '']);
+  if (s.surface) facts.push(['Permukaan', { asphalt: 'Aspal', paved: 'Diperkeras', concrete: 'Beton', paving_stones: 'Paving', tartan: 'Tartan', grass: 'Rumput', dirt: 'Tanah', ground: 'Tanah', unpaved: 'Tanah', gravel: 'Kerikil', rubber: 'Karet', acrylic: 'Akrilik', artificial_turf: 'Rumput sintetis' }[s.surface] ?? s.surface, '']);
+  const extras = [s.toilet && 'toilet', s.water && 'air minum', s.parking && 'parkir'].filter(Boolean);
+  if (extras.length) facts.push(['Di dekatnya', cap(extras.join(', ')), '']);
+  if (s.lit) facts.push(['Lampu', 'Ada', '']);
+  if (s.hours) facts.push(['Jam buka', hoursText(s.hours), '']);
+  if (known(s.fee)) facts.push(['Tiket masuk', s.fee ? 'Berbayar' : 'Gratis', '']);
+
+  const start = el('button', { type: 'button', className: 'primary', textContent: atSpot(s) ? 'Lihat rute dari sini' : 'Mulai lari dari sini' });
+  start.addEventListener('click', () => { $('spot-sheet').close(); startAt(s); location.hash = 'rute'; });
+  const tour = el('button', { type: 'button', className: 'secondary', textContent: 'Lihat 3D' });
+  tour.addEventListener('click', () => openScene({ title: s.name, sub: [cap(s.kind), s.city].filter(Boolean).join(', '), place: s, hour: bestHour() }));
+  const way = link(`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`, 'Petunjuk arah');
+  way.className = 'secondary';
+  const keep = el('button', { type: 'button', className: 'secondary', textContent: isSaved(s) ? 'Hapus simpanan' : 'Simpan' });
+  keep.addEventListener('click', () => {
+    const { meters, ...bare } = s;
+    save('saved', isSaved(s) ? saved().filter((x) => x.key !== s.key) : [bare, ...saved()]);
+    keep.textContent = isSaved(s) ? 'Hapus simpanan' : 'Simpan';
+    renderSpots();
+  });
+
+  const pic = cover(s);
+  const by = el('p', { className: 'credit' });
+  if (s.photo) by.append(...credit(s.photo));
+  const parts = [pic, by, el('p', { className: 'spot-sub', textContent: [cap(s.kind), s.city, known(s.meters) && `${km(s.meters)} dari titik awalmu`].filter(Boolean).join(', ') })];
+  if (s.note) parts.push(el('p', { textContent: s.note }));
+  // Prakiraan hanya berlaku di sekitar lokasi yang dipilih.
+  const best = view && known(s.meters) && s.meters < 25000 && view.advice;
+  if (best && best.mode !== 'inside' && (best.pick || best.mode === 'go')) parts.push(el('p', { className: 'spot-when' }, el('strong', { textContent: best.mode === 'go' ? 'Sekarang waktunya bagus' : `Paling enak ${at(best.pick)}` }), best.end ? ` Mulai sebelum jam ${jam(best.end.hour)}.` : ''));
+  parts.push(el('div', { className: 'actions' }, start, tour, way, keep));
+  if (facts.length) parts.push(el('dl', { className: 'group facts-list' }, ...facts.map(([k, v, more]) => el('div', {}, el('dt', { textContent: k }), el('dd', { textContent: v }), ...(more ? [el('dd', { className: 'more', textContent: more })] : [])))));
+  else parts.push(el('p', { className: 'note', textContent: 'Data peta belum mencatat ukuran dan fasilitas tempat ini.' }));
+  if (s.articles.length) parts.push(el('p', { className: 'note' }, s.kind === 'car free day' ? 'Jadwal dari artikel: ' : `Masuk daftar populer dari artikel tempat lari di ${s.city}: `, ...s.articles.flatMap((u, i) => [i ? ', ' : '', link(u, new URL(u).hostname.replace(/^(www|health)\./, ''))]), '.'));
+  else if (s.popular) parts.push(el('p', { className: 'note', textContent: 'Masuk daftar populer sebagai pilihan awal app, belum ada artikel pendukung.' }));
+  const osm = s.id && link(`https://www.openstreetmap.org/${{ n: 'node', w: 'way', r: 'relation' }[s.id[0]]}/${s.id.slice(1)}`, 'Lihat atau perbaiki datanya di OpenStreetMap');
+  parts.push(el('p', { className: 'note' }, 'Cek kondisi, jam buka, dan tiket sebelum berangkat. ', ...(osm ? [osm, '.'] : [])));
+  box.replaceChildren(...parts);
+  $('spot-sheet').showModal();
+  $('spot-sheet').scrollTop = 0;
+
+  if (!s.photo && s.wikidata) {
+    photoOf(s.wikidata, AbortSignal.timeout(12000)).then((photo) => {
+      if (!photo || opened !== s) return;
+      s.photo = photo;
+      const next = cover(s);
+      pic.replaceWith(next);
+      by.replaceChildren(...credit(photo));
+    }).catch(() => {});
+  }
+}
+$('spot-close').addEventListener('click', () => $('spot-sheet').close());
+
+$('spot-type').append(...Object.entries(TYPES).map(([value, t]) => el('option', { value, textContent: t.label })));
+const freshList = () => { shown = PAGE; renderSpots(); };
+$('spot-type').addEventListener('change', freshList);
+$('spot-sort').addEventListener('change', freshList);
+$('spot-more').addEventListener('click', () => {
+  const from = shown;
+  shown += PAGE;
+  renderSpots();
+  $('spot-rows').children[from]?.firstChild.focus({ preventScroll: true });
+});
+let spotTyping = 0;
+$('spot-search').addEventListener('input', () => { clearTimeout(spotTyping); spotTyping = setTimeout(freshList, 180); });
+$('spot-form').addEventListener('submit', (e) => { e.preventDefault(); $('spot-search').blur(); freshList(); });
+radios('scope', [['sekitar', 'Di sekitar'], ['populer', 'Populer'], ['simpan', 'Disimpan']], state.scope, (v) => { state.scope = v; freshList(); });
 
 function startAt(s) {
   if (atSpot(s) && state.place.name === s.name) return;
@@ -562,17 +749,23 @@ function startAt(s) {
 
 function drawSpots() {
   if (!mapReady) return;
-  map.getSource('spots').setData({ type: 'FeatureCollection', features: state.spots.map((s, i) => ({ type: 'Feature', properties: { i, name: s.name }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) });
+  map.getSource('spots').setData({ type: 'FeatureCollection', features: state.spots.map((s, i) => ({ type: 'Feature', properties: { i, name: s.name, popular: s.popular }, geometry: { type: 'Point', coordinates: [s.lon, s.lat] } })) });
 }
 
 /* ---------- Peta dan rute ---------- */
+
+// Layar 3D dibuka pada jam yang disarankan, atau jam sekarang.
+const bestHour = () => (view?.advice.mode === 'go' || !view?.advice.pick ? view?.now.hour ?? new Date().getHours() : view.advice.pick.hour);
+$('open-3d').addEventListener('click', () => {
+  const r = state.routes[state.route];
+  openScene({ title: r ? titleOf(r) : placeLabel(), sub: r ? `${num(r.meters / 1000, 1)} km memutar` : 'Sekitar titik awalmu', place: state.place, route: r, hour: bestHour() });
+});
 
 let map = null;
 let marker = null;
 let mapReady = false;
 let routeJob = null;
 let lineFrame = 0;
-let flight = 0;
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 let dark = darkQuery.matches;
 const mapStyle = () => `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`;
@@ -613,10 +806,10 @@ function initMap() {
     const r = 14;
     const hit = mapReady && map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['spots'] })[0];
     if (hit) startAt(state.spots[hit.properties.i]);
-    else setPlace({ name: 'Titik di peta', lat: e.lngLat.lat, lon: e.lngLat.lng }, { fly: false });
+    else setPlace({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }, { fly: false });
   });
   // Peta ikut berganti saat perangkat berpindah terang atau gelap.
-  darkQuery.addEventListener('change', () => { land(); dark = darkQuery.matches; mapReady = false; map.setStyle(mapStyle(), { diff: false }); });
+  darkQuery.addEventListener('change', () => { dark = darkQuery.matches; mapReady = false; map.setStyle(mapStyle(), { diff: false }); });
   map.on('style.load', () => {
     $('map-status')?.remove();
     marker?.remove();
@@ -627,10 +820,8 @@ function initMap() {
     map.addLayer({ id: 'route-edge', type: 'line', source: 'route', layout, paint: { 'line-color': dark ? '#0d0f12' : '#fff', 'line-width': 9 } });
     map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout, paint: { 'line-color': dark ? '#6fdcb4' : '#0b7a5e', 'line-width': 5 } });
     map.addSource('spots', { type: 'geojson', data: emptyLine() });
-    map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: { 'circle-radius': 7, 'circle-color': dark ? '#6fdcb4' : '#0b7a5e', 'circle-stroke-width': 3, 'circle-stroke-color': dark ? '#0d0f12' : '#fff' } });
-    map.addLayer({ id: 'spot-names', type: 'symbol', source: 'spots', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8] }, paint: { 'text-color': dark ? '#f3f4f6' : '#14161a', 'text-halo-color': dark ? '#0d0f12' : '#fff', 'text-halo-width': 2 } });
-    map.addSource('me', { type: 'geojson', data: emptyLine() });
-    map.addLayer({ id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-width': 5, 'circle-stroke-color': '#14161a' } });
+    map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: { 'circle-radius': ['case', ['get', 'popular'], 8, 5], 'circle-color': dark ? '#6fdcb4' : '#0b7a5e', 'circle-stroke-width': ['case', ['get', 'popular'], 3, 2], 'circle-stroke-color': dark ? '#0d0f12' : '#fff' } });
+    map.addLayer({ id: 'spot-names', type: 'symbol', source: 'spots', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8], 'symbol-sort-key': ['get', 'i'] }, paint: { 'text-color': dark ? '#f3f4f6' : '#14161a', 'text-halo-color': dark ? '#0d0f12' : '#fff', 'text-halo-width': 2 } });
     mapReady = true;
     drawSpots();
     drawRoute();
@@ -643,72 +834,9 @@ function setLine(coords) {
   map.getSource('route').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: coords } });
 }
 
-// Jarak kumulatif di tiap titik.
-function along(coords) {
-  const at = [0];
-  for (let i = 1; i < coords.length; i++) at.push(at[i - 1] + distance(coords[i - 1], coords[i]));
-  return at;
-}
-
-/* Putar rute: kamera mengikuti titik lari, dengan nama jalan dan kilometer. */
-function land() {
-  cancelAnimationFrame(flight);
-  flight = 0;
-  $('hud').hidden = true;
-  document.querySelectorAll('.play').forEach((b) => { b.textContent = 'Putar rute'; });
-  map?.getSource('me')?.setData(emptyLine());
-}
-
-function fly(r, button) {
-  if (flight) { land(); drawRoute(); return; }
-  if (!mapReady) return;
-  cancelAnimationFrame(lineFrame);
-  setLine(r.coords);
-  map.stop();
-  button.textContent = 'Berhenti';
-  $('hud').hidden = false;
-  document.querySelector('.map-box').scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
-  const at = along(r.coords);
-  const total = at.at(-1);
-  const spotAt = (m) => {
-    let i = at.findIndex((d) => d >= m);
-    if (i < 1) i = m <= 0 ? 1 : at.length - 1;
-    const f = Math.min(1, Math.max(0, (m - at[i - 1]) / (at[i] - at[i - 1] || 1)));
-    const [a, b] = [r.coords[i - 1], r.coords[i]];
-    return { c: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], name: r.names[i - 1] };
-  };
-  const zoom = Math.max(14.6, 16.2 - Math.log2(1 + total / 4000));
-  const time = Math.min(26000, 9000 + total * 1.6);
-  const from = { c: map.getCenter().toArray(), zoom: map.getZoom() };
-  let [begin, turn, cam, last] = [0, null, null, 0];
-  const step = (now) => {
-    begin ||= now;
-    const dt = Math.min(100, now - (last || now));
-    last = now;
-    const t = Math.min(1, (now - begin) / time);
-    const here = spotAt(t * total);
-    // Arah kamera melihat 120 m ke depan dan berbelok pelan.
-    const [ax, ay] = here.c;
-    const [bx, by] = spotAt(Math.min(total, t * total + 120)).c;
-    const want = (Math.atan2((bx - ax) * Math.cos((ay * Math.PI) / 180), by - ay) * 180) / Math.PI;
-    if (turn === null) turn = want;
-    if (t < 0.985) turn += ((((want - turn) % 360) + 540) % 360 - 180) * (1 - Math.exp(-dt / 700));
-    cam = cam ? cam.map((v, k) => v + (here.c[k] - v) * (1 - Math.exp(-dt / 180))) : here.c;
-    const k = Math.min(1, (now - begin) / 1100);
-    const ease = 1 - (1 - k) ** 3;
-    map.jumpTo({ center: from.c.map((v, n) => v + (cam[n] - v) * ease), zoom: from.zoom + (zoom - from.zoom) * ease, pitch: 55 * ease, bearing: turn * ease });
-    map.getSource('me').setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: here.c } });
-    $('hud-km').textContent = `${(t * total / 1000).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km`;
-    $('hud-street').textContent = here.name || 'Jalan tanpa nama di peta';
-    if (t < 1) flight = requestAnimationFrame(step); else { land(); drawRoute(); }
-  };
-  flight = requestAnimationFrame(step);
-}
-
 // Garis digambar mengikuti arah larinya.
 function drawRoute() {
   if (!mapReady || $('view-rute').hidden) return;
-  land();
   cancelAnimationFrame(lineFrame);
   const r = state.routes[state.route];
   if (!r) { map.getSource('route').setData(emptyLine()); return; }
@@ -805,7 +933,7 @@ function photoStrip(r) {
 function loadPhotos(r) {
   r.photoJob ??= (async () => {
     // Foto tempat populer yang dilewati sudah diperiksa manual, jadi didahulukan.
-    const own = SPOTS.filter((s) => s.photo && r.coords.some((c) => distance(c, [s.lon, s.lat]) < 250)).map((s) => ({ ...s.photo, caption: s.name }));
+    const own = everySpot.filter((s) => s.photo && r.coords.some((c) => distance(c, [s.lon, s.lat]) < 250)).map((s) => ({ ...s.photo, caption: s.name }));
     const extra = await photosAlong(r.coords, r.streets.list.map((s) => s.name), AbortSignal.timeout(15000)).catch(() => []);
     r.photos = [...own, ...extra.filter((p) => !own.some((o) => o.page === p.page))].slice(0, 5);
   })();
@@ -857,9 +985,8 @@ function renderRoutes() {
     });
     const li = el('li', {}, head);
     if (on) {
-      const play = el('button', { type: 'button', className: 'primary play', textContent: 'Putar rute' });
-      play.addEventListener('click', () => fly(r, play));
-      play.hidden = calmMotion();
+      const play = el('button', { type: 'button', className: 'primary play', textContent: 'Lihat 3D' });
+      play.addEventListener('click', () => openScene({ title: titleOf(r), sub: `${num(r.meters / 1000, 1)} km memutar`, place: state.place, route: r, hour: bestHour() }));
       const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX' });
       gpx.addEventListener('click', () => saveGpx(r));
       const body = el('div', { className: 'route-body' }, el('div', { className: 'actions' }, play, gpx), streetList(r), photoStrip(r));
@@ -908,7 +1035,7 @@ async function findRoutes() {
   const target = state.km * 1000;
   const turn = Math.random() * 120;
   // Tempat populer yang masih terjangkau bolak-balik dengan jarak ini.
-  const via = state.spots.find((s) => s.popular && !atSpot(s) && s.meters * 2 * 1.3 < target);
+  const via = state.spots.find((s) => (s.popular || s.score >= 55) && !atSpot(s) && s.meters * 2 * 1.3 < target);
   const found = [];
   let failure = null;
   setBusy(true);
@@ -968,6 +1095,7 @@ function renderDistance() {
 
 radios('activity', Object.entries(ACTIVITIES).map(([k, a]) => [k, a.label]), state.activity, (k) => {
   state.activity = k;
+  person?.set(k);
   state.picked = null;
   savePrefs();
   renderDistance();
@@ -1035,13 +1163,14 @@ function showView() {
       $(`view-${next}`).animate([{ opacity: 0, transform: `translateX(${side}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
     }
   }
-  if (next !== 'rute') { land(); return; }
+  if (next !== 'rute') return;
   if (map) { map.resize(); drawRoute(); } else initMap();
 }
 addEventListener('hashchange', showView);
 
-$('place-name').textContent = $('start-name').textContent = state.place.name;
 renderDistance();
+showPlaceName();
+followGps();
 loadForecast();
 loadAir();
 loadSpots();

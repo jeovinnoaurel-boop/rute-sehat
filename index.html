@@ -34,6 +34,32 @@
   <ul id="place-results" class="group"></ul>
 </dialog>
 
+<dialog id="spot-sheet" class="sheet" aria-labelledby="spot-name">
+  <div class="sheet-head"><h2 id="spot-name"></h2><button id="spot-close" type="button" class="plain">Tutup</button></div>
+  <div id="spot-body"></div>
+</dialog>
+
+<dialog id="scene" class="scene" aria-labelledby="scene-title">
+  <div id="scene-map" class="scene-map"></div>
+  <p id="scene-status" class="scene-status glass" role="status"></p>
+  <div class="scene-top">
+    <div class="scene-hud glass"><h2 id="scene-title"></h2><p id="scene-sub"></p></div>
+    <button id="scene-close" type="button" class="glass">Tutup</button>
+  </div>
+  <div class="scene-panel glass">
+    <div id="scene-route" class="scene-route">
+      <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path id="scene-climb"/><line id="scene-mark" y1="0" y2="40" vector-effect="non-scaling-stroke"/></svg>
+      <input id="scene-range" type="range" min="0" max="1000" value="0" aria-label="Posisi di rute">
+    </div>
+    <div class="scene-row">
+      <label for="scene-time"><strong id="scene-clock"></strong><span id="scene-sun"></span></label>
+      <button id="scene-play" type="button" class="primary"></button>
+    </div>
+    <input id="scene-time" type="range" min="0" max="23.75" step="0.25" value="6">
+    <p class="scene-note">Bayangan hanya dari gedung, pohon belum terhitung. Gedung tanpa data tinggi digambar 5 m, dan tanah dibuat 1,5 kali lebih curam.</p>
+  </div>
+</dialog>
+
 <main>
 <section id="view-jam" class="view" aria-labelledby="question">
   <div class="wrap">
@@ -41,6 +67,8 @@
     <p class="lead">Dihitung dari cuaca dan polusi di tempatmu.</p>
     <div id="activity-jam" class="activity-slot"><fieldset id="activity"><legend class="sr">Aktivitas</legend></fieldset></div>
     <section id="answer" class="answer" aria-labelledby="headline">
+      <canvas id="person" class="person" aria-hidden="true"></canvas>
+      <button id="person-pause" type="button" class="person-pause" aria-label="Jeda animasi" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button>
       <p id="now" class="now"></p>
       <h2 id="headline">Sebentar</h2>
       <p id="reason">Mengambil prakiraan cuaca dan polusi.</p>
@@ -85,10 +113,10 @@
   <div class="wrap route-grid">
     <div class="map-side">
       <h1 id="where-title">Rute memutar</h1>
-      <p class="note">Mulai dan selesai di <strong id="start-name"></strong>. Ketuk peta untuk memindahkannya, atau <a href="#tempat">pilih tempat populer</a>.</p>
+      <p class="note">Mulai dan selesai di <strong id="start-name"></strong>. Ketuk peta untuk memindahkannya, atau <a href="#tempat">pilih tempat lari</a>.</p>
       <div class="map-box">
         <div id="map" class="map"><p id="map-status">Memuat peta</p></div>
-        <div id="hud" class="hud glass" hidden><strong id="hud-km"></strong><span id="hud-street"></span></div>
+        <button id="open-3d" type="button" class="open-3d glass"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.500 20.500 7v10L12 21.500 3.500 17V7L12 2.500Zm0 9.500 8.500-5M12 12 3.500 7M12 12v9.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Lihat 3D</button>
       </div>
     </div>
     <div>
@@ -105,17 +133,30 @@
 
 <section id="view-tempat" class="view" aria-labelledby="spots-title" hidden>
   <div class="wrap">
-    <h1 id="spots-title">Tempat lari populer</h1>
-    <label class="pick" for="city">Tampilkan<select id="city"></select></label>
+    <h1 id="spots-title">Tempat lari</h1>
+    <p id="spots-lead" class="lead" role="status"></p>
+    <form id="spot-form" role="search" class="spot-form">
+      <label class="sr" for="spot-search">Cari tempat lari</label>
+      <input id="spot-search" class="field" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Taman, lapangan, atau kota">
+    </form>
+    <fieldset id="scope"><legend class="sr">Daftar</legend></fieldset>
+    <div class="group rows filters">
+      <label class="row" for="spot-type"><span>Jenis</span><select id="spot-type"></select></label>
+      <label class="row" for="spot-sort"><span>Urutkan</span><select id="spot-sort"><option value="cocok">Paling cocok untuk lari</option><option value="dekat">Terdekat</option></select></label>
+    </div>
     <p id="spots-note" class="note" role="status"></p>
+    <h2 id="pop-title" class="section" hidden>Populer di sekitarmu</h2>
     <ul id="spots" class="spots"></ul>
-    <p class="note">Daftar ini pilihan manual, bukan data keramaian. Cek jam buka dan tiket masuk sebelum berangkat.</p>
+    <h2 id="more-title" class="section" hidden>Tempat lainnya</h2>
+    <ul id="spot-rows" class="group spot-rows"></ul>
+    <button id="spot-more" type="button" class="tinted" hidden></button>
+    <p class="note foot">"Populer" berarti disebut artikel lari lokal, bukan hitungan keramaian. "Cocok" dinilai dari lintasan, panjang jalur, ukuran, dan fasilitas yang tercatat di OpenStreetMap, jadi tempat yang datanya belum lengkap bisa dinilai terlalu rendah.</p>
   </div>
 </section>
 </main>
 
 <footer class="wrap">
-  <p>Cuaca dan polusi: <a href="https://open-meteo.com/">Open-Meteo</a>, CAMS. Rute: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a>. Peta: <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Taman dari Overpass API. Foto: <a href="https://commons.wikimedia.org/">Wikimedia Commons</a>. Koordinat titik awal dan area rute dikirim ke layanan ini untuk menghitung hasil.</p>
+  <p>Cuaca dan polusi: <a href="https://open-meteo.com/">Open-Meteo</a>, CAMS. Rute: <a href="https://routing.openstreetmap.de/about.html">FOSSGIS OSRM</a>. Peta: <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Medan 3D: <a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a>. Tempat lari dan nama lokasi: data OpenStreetMap lewat <a href="https://qlever.dev/">QLever</a> dan <a href="https://nominatim.org/">Nominatim</a>. Foto: <a href="https://commons.wikimedia.org/">Wikimedia Commons</a>. Koordinat titik awal dan area rute dikirim ke layanan ini untuk menghitung hasil.</p>
 </footer>
 
 <nav class="tabs glass" aria-label="Menu utama">

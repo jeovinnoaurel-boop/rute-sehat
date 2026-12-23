@@ -49,11 +49,29 @@ export async function photosAlong(coords, streets, signal) {
   const found = await get(`list=geosearch&gsnamespace=6&gslimit=300&gsbbox=${encodeURIComponent(box)}`);
   const picked = pickAlong(found?.geosearch ?? [], coords, streets);
   if (!picked.length) return [];
-  const info = await get(`prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName&titles=${encodeURIComponent(picked.map((p) => p.title).join('|'))}`);
-  return picked.flatMap((p) => {
-    const ii = info.pages.find((x) => x.title === p.title)?.imageinfo?.[0];
+  const pages = await infoOf(picked.map((p) => p.title), signal);
+  return picked.flatMap((p) => { const photo = pages[p.title]; return photo ? [{ ...photo, caption: p.caption }] : []; });
+}
+
+async function infoOf(titles, signal) {
+  const res = await fetch(`${API}&prop=imageinfo&iiprop=url%7Cextmetadata&iiurlwidth=500&iiextmetadatafilter=Artist%7CLicenseShortName&titles=${encodeURIComponent(titles.join('|'))}`, { signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const { query } = await res.json();
+  return Object.fromEntries(query.pages.flatMap((x) => {
+    const ii = x.imageinfo?.[0];
     if (!ii?.thumburl) return [];
     const { Artist, LicenseShortName } = ii.extmetadata ?? {};
-    return [{ src: ii.thumburl, page: ii.descriptionurl, by: plain(Artist?.value) || 'tidak disebut', license: LicenseShortName?.value ?? '', caption: p.caption }];
-  });
+    return [[x.title, { src: ii.thumburl, page: ii.descriptionurl, by: plain(Artist?.value) || 'tidak disebut', license: LicenseShortName?.value ?? '' }]];
+  }));
+}
+
+// Foto utama sebuah tempat menurut Wikidata.
+export async function photoOf(entity, signal) {
+  if (!/^Q\d+$/.test(entity)) return null;
+  const res = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetclaims&property=P18&format=json&origin=*&entity=${entity}`, { signal });
+  if (!res.ok) return null;
+  const file = (await res.json()).claims?.P18?.[0]?.mainsnak?.datavalue?.value;
+  if (!file || !/\.(jpe?g|png|webp)$/i.test(file)) return null;
+  const title = `File:${file}`;
+  return (await infoOf([title], signal))[title] ?? null;
 }
