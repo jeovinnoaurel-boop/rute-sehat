@@ -11,7 +11,8 @@ Tes logika: `npm test`
 - `js/advice.js`: jawaban berangkat sekarang atau tunggu, alasan, dan batas waktunya.
 - `js/sky.js`: warna langit. `js/figure.js`: figur pelari. `js/air.js`: meter AQI.
 - `js/place.js`: nama kecamatan dan kota dari koordinat GPS (Nominatim).
-- `data/spots.json`: tempat lari se-Indonesia, dibuat skrip, jangan diedit tangan. `js/spots.js`: pencarian, saringan, dan urutannya. `js/spot-photos.js`: foto tempat populer, dipilih manual.
+- `data/spots.json`: tempat lari se-Indonesia, dibuat skrip, jangan diedit tangan. `js/spots.js`: pencarian, saringan, dan urutannya. `js/spot-photos.js`: foto tempat dari Wikimedia Commons, dilihat satu per satu, wajib ada pemotret dan lisensi. `js/spot-shapes.js`: bentuk trek untuk kartu tempat populer yang belum punya foto.
+- Halaman tempat memakai `trackOf()` di `js/planner.js` untuk mencari satu putaran trek. "Pakai trek ini" menyimpannya di `localStorage` (`rute-sehat:track`) sebagai rute aktif. Langkah dihitung `stepsFor()` di `js/route.js`: perkiraan untuk tinggi badan sekitar 165 cm.
 - `js/photos.js`: foto di dekat rute dari Wikimedia Commons, selalu dengan kredit.
 - `sw.js`: membuka app saat offline. Peta dan rute tetap butuh internet.
 
@@ -29,7 +30,7 @@ Open-Meteo gratis untuk nonkomersial. Rute dihitung di perangkat dari ubin jalan
 ## Tampilan 3D
 
 - `js/person.js`: orang 3D di halaman depan, digambar langsung dengan WebGL dari kapsul. Posenya memakai `pose()` di `js/figure.js`.
-- `js/scene.js`: layar peta 3D untuk rute dan tempat (MapLibre, gedung dari OpenFreeMap, ketinggian dari Terrain Tiles di AWS).
+- `js/scene.js`: layar peta 3D untuk rute (MapLibre, gedung dari OpenFreeMap, ketinggian dari Terrain Tiles di AWS).
 - `js/sun.js`: posisi matahari dan arah bayangan, dihitung di perangkat.
 
 Batasnya: bayangan hanya dari gedung, gedung tanpa data tinggi digambar 5 m, dan medan dibuat 1,5 kali lebih curam.

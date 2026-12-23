@@ -1,6 +1,6 @@
 // Jaringan dulu, cache sebagai cadangan. Prakiraan disimpan app.js di localStorage.
-const CACHE = 'rute-sehat-v9';
-const SHELL = ['./', 'style.css', 'js/app.js', 'js/score.js', 'js/route.js', 'js/planner.js', 'js/planner-worker.js', 'js/tiles.js', 'js/sky.js', 'js/advice.js', 'js/figure.js', 'js/spots.js', 'js/spot-photos.js', 'js/photos.js', 'js/air.js', 'js/place.js', 'js/person.js', 'js/scene.js', 'js/sun.js', 'data/spots.json', 'manifest.webmanifest', 'icons/icon-192.png'];
+const CACHE = 'rute-sehat-v10';
+const SHELL = ['./', 'style.css', 'js/app.js', 'js/score.js', 'js/route.js', 'js/planner.js', 'js/planner-worker.js', 'js/tiles.js', 'js/sky.js', 'js/advice.js', 'js/figure.js', 'js/spots.js', 'js/spot-photos.js', 'js/spot-shapes.js', 'js/photos.js', 'js/air.js', 'js/place.js', 'js/person.js', 'js/scene.js', 'js/sun.js', 'data/spots.json', 'manifest.webmanifest', 'icons/icon-192.png'];
 const LIBS = ['cdn.jsdelivr.net'];
 
 self.addEventListener('install', (e) => {

@@ -20,6 +20,18 @@ export function streetsOf({ coords, names }) {
   return { list: [...total].filter(([, m]) => m >= 40).map(([name, meters]) => ({ name, meters })), unnamed };
 }
 
+// Langkah per kilometer untuk tinggi badan sekitar 165 cm. Langkah lari lebih panjang, jadi jumlahnya lebih sedikit.
+const STEPS = { jalan: 1450, lari: 1200 };
+export const stepsFor = (meters, activity) => (STEPS[activity] ? Math.round((meters / 1000) * STEPS[activity] / 100) * 100 : null);
+
+// Satu putaran diulang jadi rute utuh.
+export function repeatLap(lap, count, title) {
+  const coords = [...lap.coords];
+  const names = [...lap.names];
+  for (let i = 1; i < count; i++) { coords.push(...lap.coords.slice(1)); names.push(...lap.names); }
+  return { ...lap, coords, names, meters: lap.meters * count, repeat: 0, laps: { count, meters: lap.meters }, title };
+}
+
 // Total tanjakan. Naik-turun di bawah 5 m dianggap derau (gedung, pohon).
 export function climbOf(elevation) {
   const smooth = elevation.map((_, i) => {

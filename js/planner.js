@@ -437,7 +437,8 @@ function ringsAround(g, c, reachM, maxLap) {
 
 const WHAT = { air: 'Putaran kolam', taman: 'Putaran taman', lintasan: 'Lintasan lari', lapangan: 'Putaran lapangan' };
 
-export function circuits(g, start, tree, { target, spots, maxLap = Math.min(2600, target * 1.1) }) {
+// Semua putaran utuh di sekitar tempat olahraga, kolam, taman, dan lintasan.
+function ringsIn(g, tree, { spots, maxLap }) {
   const places = spots.map((s) => ({ ...s, at: g.local([s.lon, s.lat]) }));
   const centers = [
     ...places.filter((s) => gap(s.at, [0, 0]) < 4000).map((s) => ({ c: s.at, size: 220, kind: 'taman' })),
@@ -464,7 +465,11 @@ export function circuits(g, start, tree, { target, spots, maxLap = Math.min(2600
     const twin = kept.some((k) => (f.name && k.name === f.name) || [...f.used.keys()].filter((id) => k.used.has(id)).reduce((s, id) => s + g.edges[id].len, 0) > 0.4 * Math.min(f.meters, k.meters));
     if (!twin) kept.push(f);
   }
-  return kept.filter((f) => f.reachable).map((f) => {
+  return kept;
+}
+
+export function circuits(g, start, tree, { target, spots, maxLap = Math.min(2600, target * 1.1) }) {
+  return ringsIn(g, tree, { spots, maxLap }).filter((f) => f.reachable).map((f) => {
     const here = f.away * 2 <= Math.max(500, target * 0.3);
     if (!here && (!f.name || f.away > 5000)) return null;
     const lead = here ? tree.path(f.door) : [];
@@ -558,6 +563,23 @@ export function finish(g, r) {
 }
 
 // Tiga rute terbaik untuk titik ini. poor berarti semua jalan di sekitarnya memang kurang cocok.
+// Trek sebuah tempat: satu putaran utuh kalau ada, kalau tidak jalur-jalur di dalamnya.
+export async function trackOf({ spot, foot = true, signal, tiles = null }) {
+  const center = [spot.lon, spot.lat];
+  const g = buildGraph(tiles ?? await loadTiles(center, 1100, 14, signal), center, 14, foot);
+  if (!g.nodes.length) return { lap: null, paths: [], meters: 0 };
+  const near = g.nodes.reduce((a, n) => (gap(g.at[n], [0, 0]) < gap(g.at[a], [0, 0]) ? n : a));
+  const best = ringsIn(g, search(g, near), { spots: [spot], maxLap: 4000 }).find((f) => f.own && ((f.mix.jalur ?? 0) >= 0.35 || f.meters <= Math.max(700, (spot.loop ?? 0) * 1.4)));
+  if (best) {
+    const turnAt = best.ring.findIndex(([, from]) => from === best.door);
+    const { ring, own, rank, door, away, reachable, kind, name, ...rest } = best;
+    return { lap: finish(g, { ...rest, steps: [...ring.slice(turnAt), ...ring.slice(0, turnAt)] }), paths: [], meters: rest.meters };
+  }
+  const around = g.areas.filter((a) => /air|taman|lapangan|lintasan/.test(a.kind) && a.area < 1.5e6 && inside([0, 0], a.ring));
+  const paths = g.edges.filter((e) => e.kind === 'jalur' && e.line.some((n) => around.length ? around.some((a) => inside(g.at[n], a.ring)) : gap(g.at[n], [0, 0]) < 180));
+  return { lap: null, paths: paths.map((e) => e.line.map((n) => g.place(g.at[n]))), meters: paths.reduce((s, e) => s + e.len, 0) };
+}
+
 export async function planRoutes({ start, target, foot, spots = [], seen = [], turn = 0, signal, tiles = null, pause = () => new Promise((r) => setTimeout(r)) }) {
   const z = foot ? 14 : 13;
   const radius = foot ? Math.max(1700, target / 3.2) : target / 3.2;

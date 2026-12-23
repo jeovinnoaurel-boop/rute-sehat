@@ -291,6 +291,26 @@ html:has(.scene[open]) { overflow: hidden; }
 .scene-note { font-size: .765rem; line-height: 1.35; color: var(--label-2); }
 .scene-body .maplibregl-ctrl-top-left { top: calc(96px + env(safe-area-inset-top)); left: 4px; }
 
+/* Trek sebuah tempat */
+.track-frame { position: relative; border-radius: 24px; overflow: hidden; isolation: isolate; background: var(--fill); }
+.track-map { height: clamp(220px, 34vh, 320px); color: #000; font-family: var(--text); }
+.track-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--label-2); pointer-events: none; }
+.track-status[hidden] { display: none; }
+.track-body { display: grid; gap: 14px; margin-top: 14px; }
+.track-body > p { padding: 0 16px; }
+.laps { display: flex; align-items: center; gap: 10px; padding: 0 0 0 16px; }
+.lap-text { flex: 1; min-width: 0; display: grid; }
+.lap-text span { font-size: .882rem; color: var(--label-2); }
+.lap-count { font: 700 1.294rem/1.2 var(--display); letter-spacing: -.02em; }
+.laps button { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--fill); color: var(--label); font-size: 1.5rem; line-height: 1; }
+.laps button:active { scale: .94; }
+.laps button:disabled { color: var(--label-2); opacity: .5; }
+.track-facts { display: flex; flex-wrap: wrap; gap: 8px 28px; padding: 0 16px; }
+.track-facts div { display: grid; }
+.track-facts div[hidden] { display: none; }
+.track-facts b { font: 700 1.765rem/1.1 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.track-facts span { font-size: .882rem; color: var(--label-2); }
+
 /* Isi jalur sebuah rute */
 .away { display: block; margin-top: 4px; font-size: .882rem; font-weight: 400; color: var(--label-2); }
 .why { margin-top: 4px; }
@@ -377,6 +397,9 @@ figcaption a, .credit a, footer a { color: inherit; }
 .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; scale: 1.04; transition: opacity 600ms, scale 900ms var(--ease); }
 .cover img.in { opacity: 1; scale: 1; }
 .cover svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cover.traced { background: var(--brand); }
+.cover.traced .shape { inset: 10% 0; height: 80%; background: none; }
+.cover.traced .shape path { stroke: #fff; stroke-width: 4; }
 .spot-rows { margin-top: 12px; }
 .section + .spot-rows { margin-top: 0; }
 .spot-row { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 9px 12px 9px 16px; text-align: left; background: none; border: 0; }
@@ -395,10 +418,10 @@ figcaption a, .credit a, footer a { color: inherit; }
 #spot-body .credit:empty { display: none; }
 #spot-body .group, #spot-body .note { margin: 0; }
 .spot-when { padding: 12px 16px; border-radius: 20px; background: var(--cell); }
-#spot-body .actions .primary, #spot-body .actions > :last-child { grid-column: 1 / -1; }
+#spot-body .actions { margin-top: 20px; }
 .facts-list div { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 2px 16px; padding: 12px 16px; }
 .facts-list dd { margin: 0; text-align: right; color: var(--label-2); }
-.facts-list .more { grid-column: 1 / -1; text-align: left; font-size: .882rem; }
+.facts-list dd.more { display: block; margin: 0; font-weight: 400; grid-column: 1 / -1; text-align: left; font-size: .882rem; }
 .credit a { display: inline-block; padding: 4px 0; }
 
 footer { padding-top: 40px; font-size: .765rem; line-height: 1.4; color: var(--label-2); }

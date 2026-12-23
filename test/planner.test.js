@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildGraph, costOf, measure, planRoutes, rate, search } from '../js/planner.js';
+import { buildGraph, costOf, measure, planRoutes, rate, search, trackOf } from '../js/planner.js';
 import { placeOf, readTile, tileOf } from '../js/tiles.js';
 
 const [X, Y] = [13000, 8500];
@@ -79,4 +79,13 @@ test('pembaca ubin: nama lapisan, sifat, dan garis', () => {
   assert.deepEqual(water.features, [{ type: 2, props: { class: 'pond' }, parts: [[[2, 3], [12, 2]]] }]);
   const back = placeOf(tileOf([106.7, -6.33], 14), 14);
   assert.ok(Math.abs(back[0] - 106.7) < 1e-9 && Math.abs(back[1] + 6.33) < 1e-9);
+});
+
+test('trek tempat: satu putaran kolam utuh, atau tanpa putaran kalau memang tidak ada', async () => {
+  const pond = { name: 'Taman Tandon', lon: start[0] + 300 / 111000, lat: start[1], score: 80 };
+  const { lap } = await trackOf({ spot: pond, tiles: town() });
+  assert.ok(Math.abs(lap.meters - 2 * Math.PI * 120) < 15, String(lap.meters));
+  assert.deepEqual(lap.coords[0], lap.coords.at(-1));
+  const none = await trackOf({ spot: { ...pond, loop: 100 }, tiles: town({ pond: false }) });
+  assert.equal(none.lap, null);
 });

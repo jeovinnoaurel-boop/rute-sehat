@@ -59,9 +59,10 @@ test('jam buka terbaca dalam bahasa Indonesia', () => {
   assert.equal(hoursText('Mo-Fr 06:00-10:00,15:00-18:00; Sa off'), 'Senin sampai Jumat 06.00 sampai 10.00, 15.00 sampai 18.00; Sabtu tutup');
 });
 test('setiap foto tempat punya kredit lengkap dan cocok dengan daftar', () => {
-  for (const [name, p] of Object.entries(PHOTOS)) {
-    assert.ok(SPOTS.some((s) => s.name === name && s.popular), name);
-    assert.ok(p.src.startsWith('https://') && p.page.startsWith('https://commons.wikimedia.org/') && p.by && p.license, name);
+  for (const [key, list] of Object.entries(PHOTOS)) {
+    const s = SPOTS.find((x) => x.key === key);
+    assert.ok(s?.photos.length === list.length && s.photo === s.photos[0], key);
+    for (const p of s.photos) assert.ok(p.src.startsWith('https://') && p.page.startsWith('https://commons.wikimedia.org/') && p.by && p.license, key);
   }
 });
 test('foto rute hanya yang dekat dan judulnya relevan', () => {

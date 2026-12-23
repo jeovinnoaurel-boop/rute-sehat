@@ -324,7 +324,7 @@ function start({ title, sub, place, route, hour, inside }) {
 }
 
 // Pustaka peta dimuat terpisah, jadi bisa saja belum siap saat layar ini dibuka.
-const library = () => new Promise((done, fail) => {
+export const library = () => new Promise((done, fail) => {
   const lib = $('maplib');
   if (window.maplibregl) done();
   else if (lib.dataset.failed) fail();

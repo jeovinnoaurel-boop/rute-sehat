@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreHour, mergeHours, localNow, hoursFor, bestHour, planDay } from '../js/score.js';
-import { streetsOf, distance, climbOf } from '../js/route.js';
+import { streetsOf, distance, climbOf, repeatLap, stepsFor } from '../js/route.js';
 
 const ideal = { feels: 24, pm25: 8, rainProb: 0, rainMm: 0, uv: 1, wind: 5, isDay: true };
 
@@ -90,4 +90,18 @@ test('nama jalan digabung per ruas, ruas tanpa nama dihitung terpisah', () => {
   const s = streetsOf({ coords: [a, b, d], names: ['Jalan A', ''] });
   assert.deepEqual(s.list.map((x) => x.name), ['Jalan A']);
   assert.ok(Math.abs(s.list[0].meters - distance(a, b)) < 1 && s.unnamed > 1000);
+});
+
+test('langkah: berjalan lebih banyak langkah dari lari, bersepeda tidak punya langkah', () => {
+  assert.equal(stepsFor(5000, 'lari'), 6000);
+  assert.equal(stepsFor(5000, 'jalan'), 7300);
+  assert.equal(stepsFor(5000, 'sepeda'), null);
+});
+
+test('putaran diulang: garis tersambung, jarak dan nama ruas sesuai', () => {
+  const lap = { coords: [[0, 0], [0, 1], [1, 1], [0, 0]], names: ['A', 'B', 'C'], meters: 300 };
+  const r = repeatLap(lap, 3, 'Taman');
+  assert.equal(r.coords.length, r.names.length + 1);
+  assert.equal(r.coords.length, 10);
+  assert.deepEqual([r.meters, r.laps.count, r.laps.meters, lap.coords.length], [900, 3, 300, 4]);
 });

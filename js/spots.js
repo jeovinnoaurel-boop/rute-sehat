@@ -1,7 +1,7 @@
 // Tempat olahraga se-Indonesia. Disusun tools/build-spots.py dari OpenStreetMap,
 // tempat populernya dari artikel lokal di tools/populer.txt.
 import { distance } from './route.js';
-import { PHOTOS } from './spot-photos.js';
+import { photosFor } from './spot-photos.js';
 
 const FLAG = { track: 1, lit: 2, toilet: 4, water: 8, parking: 16, popular: 32 };
 
@@ -10,7 +10,7 @@ export function unpack({ kinds, cities, articles, rows }) {
     key: id || `${lat},${lon}`, id, name, kind: kinds[kind], lat, lon, city: cities[city], loop, path, score,
     lap: x.l ?? 0, hours: x.h ?? '', fee: x.f, surface: x.s ?? '', wikidata: x.w ?? '', note: x.n ?? '',
     articles: articles[x.a] ?? [],
-    photo: flag & FLAG.popular ? PHOTOS[name] ?? null : null,
+    ...photosFor(id || `${lat},${lon}`),
     ...Object.fromEntries(Object.entries(FLAG).map(([k, bit]) => [k, Boolean(flag & bit)])),
   }));
 }
@@ -102,5 +102,5 @@ export async function parksNear({ lat, lon }, signal) {
   const { elements } = await res.json();
   const seen = new Set();
   return elements.filter((e) => e.center && !seen.has(e.tags.name) && seen.add(e.tags.name))
-    .map((e) => ({ name: e.tags.name, kind: KIND[e.tags.leisure], lat: e.center.lat, lon: e.center.lon, key: `${e.center.lat},${e.center.lon}`, id: '', city: '', score: 10, loop: 0, path: 0, lap: 0, hours: '', surface: '', wikidata: '', note: '', articles: [], photo: null, track: e.tags.leisure === 'track', popular: false }));
+    .map((e) => ({ name: e.tags.name, kind: KIND[e.tags.leisure], lat: e.center.lat, lon: e.center.lon, key: `${e.center.lat},${e.center.lon}`, id: '', city: '', score: 10, loop: 0, path: 0, lap: 0, hours: '', surface: '', wikidata: '', note: '', articles: [], photos: [], photo: null, track: e.tags.leisure === 'track', popular: false }));
 }
