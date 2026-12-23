@@ -48,6 +48,8 @@ html { font-size: 106.25%; }
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
+/* Halaman yang bergeser masuk tidak boleh melebarkan layar. */
+main { overflow-x: clip; }
 html:has(.sheet[open]) { overflow: hidden; }
 body { margin: 0; background: var(--bg); color: var(--label); font: 400 1rem/1.3 var(--text); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
 button, input, select { font: inherit; color: inherit; }
