@@ -1,5 +1,5 @@
 // Jaringan dulu, cache sebagai cadangan. Prakiraan disimpan app.js di localStorage.
-const CACHE = 'rute-sehat-v3';
+const CACHE = 'rute-sehat-v4';
 const SHELL = ['./', 'style.css', 'js/app.js', 'js/score.js', 'js/route.js', 'js/track.js', 'js/figure.js', 'js/spots.js', 'js/spot-photos.js', 'js/photos.js', 'js/air.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 const LIBS = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

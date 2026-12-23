@@ -58,7 +58,8 @@ function radios(id, options, current, onPick) {
       const on = inputs.find((n) => n.checked)?.parentElement;
       if (!on) return;
       thumb.style.width = `${on.offsetWidth}px`;
-      thumb.style.transform = `translateX(${on.offsetLeft}px)`;
+      thumb.style.height = `${on.offsetHeight}px`;
+      thumb.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
     } };
     inputs.forEach((n, i) => n.addEventListener('change', () => { g.place(); g.onPick(options[i][0]); }));
     $(id).append(seg);
@@ -127,7 +128,6 @@ function renderWhen() {
     $('reason').textContent = 'Layanan cuaca tidak menjawab. Periksa koneksi internetmu, lalu coba lagi.';
     $('retry').hidden = false;
     $('why').hidden = $('back').hidden = $('stats').hidden = true;
-    $('detail-title').textContent = 'Rincian skor';
     $('detail').classList.add('empty');
     return;
   }
@@ -170,9 +170,6 @@ function renderHour() {
     : best.score >= 40 ? `${Verb} paling pas jam` : `${day} kurang cocok untuk ${verb}, paling mendingan jam`;
   if ($('clock').textContent !== jam(h.hour)) {
     $('clock').textContent = jam(h.hour);
-    $('clock').classList.remove('pop');
-    void $('clock').offsetWidth;
-    $('clock').classList.add('pop');
   }
   const old = state.stale ? ` Kamu sedang offline, ini data dari ${new Date(state.forecast.savedAt).toLocaleString('id-ID', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   $('reason').textContent = `${full}. Skor nyaman ${h.score} dari 100.${old}`;
@@ -190,7 +187,7 @@ function renderHour() {
 
   const none = 'tidak ada data';
   const rainText = known(h.rainProb) ? `${num(h.rainProb)}%, ${num(h.rainMm ?? 0, 1)} mm` : none;
-  $('detail-title').textContent = `${jam(h.hour)} sampai ${jam(h.end)}`;
+  $('detail-title').textContent = `Rincian skor jam ${jam(h.hour)} sampai ${jam(h.end)}`;
   renderDetail([
     ['Suhu terasa', known(h.feels) ? `${num(h.feels)}°C` : none, h.cuts.heat],
     ['Hujan', h.storm ? `${rainText}, petir` : rainText, h.cuts.rain + h.cuts.storm],
@@ -203,10 +200,10 @@ function renderHour() {
 }
 
 // Angka berputar ke nilai baru, seperti papan skor.
-function countTo(node, value) {
+function countTo(node, value, animate = true) {
   cancelAnimationFrame(node.frame);
   const begin = node.shown ?? 0;
-  if (calmMotion() || document.hidden) { node.shown = value; node.data = num(value); return; }
+  if (!animate || calmMotion() || document.hidden) { node.shown = value; node.data = num(value); return; }
   let t0 = 0;
   const step = (now) => {
     t0 ||= now;
@@ -224,7 +221,8 @@ function renderStats(rows) {
   rows.forEach(([, value], i) => {
     const [text, unit] = box.children[i].lastChild.childNodes;
     unit.hidden = !known(value);
-    if (known(value)) countTo(text, value); else { cancelAnimationFrame(text.frame); text.data = '–'; }
+    // Saat jam digeser angkanya langsung berganti, supaya tidak tertinggal dari jari.
+    if (known(value)) countTo(text, value, state.picked === null); else { cancelAnimationFrame(text.frame); text.data = '–'; }
   });
 }
 
@@ -294,14 +292,18 @@ async function loadAir() {
 const freshAir = () => { if (!document.hidden && Date.now() - airAt > 10 * 6e4) loadAir(); };
 setInterval(freshAir, 6e4);
 document.addEventListener('visibilitychange', freshAir);
-$('air-gps').addEventListener('click', () => { togglePlace(true); scrollTo({ top: 0, behavior: calmMotion() ? 'auto' : 'smooth' }); $('gps-btn').click(); });
+$('air-gps').addEventListener('click', () => { togglePlace(true); $('gps-btn').click(); });
 
 /* ---------- Lokasi ---------- */
 
 function togglePlace(open) {
-  $('place-panel').hidden = !open;
-  $('place-btn').setAttribute('aria-expanded', open);
-  if (open) $('place-input').focus();
+  const sheet = $('place-sheet');
+  if (!open) { sheet.close(); return; }
+  if (sheet.open) return;
+  $('place-input').value = '';
+  $('place-status').textContent = '';
+  showRecent();
+  sheet.showModal();
 }
 
 function setPlace(place, { fly = true } = {}) {
@@ -316,30 +318,71 @@ function setPlace(place, { fly = true } = {}) {
   loadSpots();
 }
 
-$('place-btn').addEventListener('click', () => togglePlace($('place-panel').hidden));
-$('place-panel').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { togglePlace(false); $('place-btn').focus(); }
-});
-$('place-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
+const placeRow = (r) => {
+  const b = el('button', { type: 'button', textContent: r.label });
+  b.addEventListener('click', () => {
+    save('recent', [r, ...(load('recent') ?? []).filter((x) => x.label !== r.label)].slice(0, 4));
+    togglePlace(false);
+    setPlace({ name: r.name, lat: r.lat, lon: r.lon });
+  });
+  return el('li', {}, b);
+};
+function showRecent() {
+  const recent = load('recent') ?? [];
+  $('place-list-title').hidden = !recent.length;
+  $('place-results').replaceChildren(...recent.map(placeRow));
+}
+
+$('place-btn').addEventListener('click', () => togglePlace(true));
+$('sheet-close').addEventListener('click', () => togglePlace(false));
+$('place-sheet').addEventListener('click', (e) => { if (e.target === e.currentTarget && e.clientY < e.target.getBoundingClientRect().top) togglePlace(false); });
+// Kepala sheet bisa ditarik ke bawah untuk menutup. Tombol Tutup dan Esc tetap ada.
+{
+  const sheet = $('place-sheet');
+  const head = sheet.querySelector('.sheet-head');
+  let from = null;
+  const end = (e) => {
+    if (from === null) return;
+    const far = e.type === 'pointerup' && e.clientY - from > 90;
+    from = null;
+    sheet.style.translate = sheet.style.transition = '';
+    if (far) togglePlace(false);
+  };
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    from = e.clientY;
+    head.setPointerCapture(e.pointerId);
+    sheet.style.transition = 'none';
+  });
+  head.addEventListener('pointermove', (e) => { if (from !== null) sheet.style.translate = `0 ${Math.max(0, e.clientY - from)}px`; });
+  head.addEventListener('pointerup', end);
+  head.addEventListener('pointercancel', end);
+}
+
+// Pencarian berjalan sambil mengetik.
+let typing = 0;
+async function searchPlace() {
+  clearTimeout(typing);
   const query = $('place-input').value.trim();
   const status = $('place-status');
-  $('place-results').replaceChildren();
-  if (query.length < 2) { status.textContent = 'Ketik minimal dua huruf.'; return; }
+  if (query.length < 2) { status.textContent = ''; showRecent(); return; }
   status.textContent = 'Mencari lokasi.';
+  const current = () => query === $('place-input').value.trim();
   try {
-    const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=5&language=id&name=${encodeURIComponent(query)}`);
-    if (query !== $('place-input').value.trim()) return;
+    const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=id&name=${encodeURIComponent(query)}`);
+    if (!current()) return;
+    $('place-list-title').hidden = true;
     status.textContent = results.length ? '' : `"${query}" tidak ditemukan. Coba nama kota yang lebih besar.`;
-    $('place-results').replaceChildren(...results.map((r) => {
-      const b = el('button', { type: 'button', textContent: [r.name, r.admin2, r.admin1, r.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', ') });
-      b.addEventListener('click', () => { togglePlace(false); setPlace({ name: r.name, lat: r.latitude, lon: r.longitude }); $('place-btn').focus(); });
-      return el('li', {}, b);
-    }));
+    $('place-results').replaceChildren(...results.map((r) => placeRow({
+      name: r.name, lat: r.latitude, lon: r.longitude,
+      label: [r.name, r.admin2, r.admin1, r.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', '),
+    })));
   } catch {
-    status.textContent = 'Pencarian gagal. Periksa koneksi, lalu coba lagi.';
+    if (current()) status.textContent = 'Pencarian gagal. Periksa koneksi, lalu coba lagi.';
   }
-});
+}
+$('place-input').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(searchPlace, 300); });
+$('place-form').addEventListener('submit', (e) => { e.preventDefault(); $('place-input').blur(); searchPlace(); });
 $('gps-btn').addEventListener('click', () => {
   const status = $('place-status');
   if (!navigator.geolocation) { status.textContent = 'Browser ini tidak mendukung lokasi.'; return; }
@@ -447,7 +490,9 @@ let mapReady = false;
 let routeJob = null;
 let lineFrame = 0;
 let flight = 0;
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+let dark = darkQuery.matches;
+const mapStyle = () => `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`;
 const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function initMap() {
@@ -455,7 +500,7 @@ function initMap() {
   try {
     map = new maplibregl.Map({
       container: 'map',
-      style: `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`,
+      style: mapStyle(),
       center: [state.place.lon, state.place.lat],
       zoom: 14,
       cooperativeGestures: true,
@@ -472,15 +517,18 @@ function initMap() {
   }
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
   map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true, positionOptions: { enableHighAccuracy: true } }));
-  marker = new maplibregl.Marker({ color: dark ? '#f3f4f6' : '#14161a' }).setLngLat([state.place.lon, state.place.lat]).addTo(map);
   map.on('click', (e) => {
     const r = 14;
     const hit = mapReady && map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['spots'] })[0];
     if (hit) startAt(state.spots[hit.properties.i]);
     else setPlace({ name: 'Titik di peta', lat: e.lngLat.lat, lon: e.lngLat.lng }, { fly: false });
   });
-  map.on('load', () => {
+  // Peta ikut berganti saat perangkat berpindah terang atau gelap.
+  darkQuery.addEventListener('change', () => { land(); dark = darkQuery.matches; mapReady = false; map.setStyle(mapStyle(), { diff: false }); });
+  map.on('style.load', () => {
     $('map-status')?.remove();
+    marker?.remove();
+    marker = new maplibregl.Marker({ color: dark ? '#f3f4f6' : '#14161a' }).setLngLat([state.place.lon, state.place.lat]).addTo(map);
     if (dark) map.getStyle().layers.filter((l) => l.type === 'background').forEach((l) => map.setPaintProperty(l.id, 'background-color', '#16191f'));
     map.addSource('route', { type: 'geojson', data: emptyLine() });
     const layout = { 'line-cap': 'round', 'line-join': 'round' };
@@ -527,7 +575,7 @@ function fly(r, button) {
   map.stop();
   button.textContent = 'Berhenti';
   $('hud').hidden = false;
-  document.querySelector('.map-box').scrollIntoView({ block: 'center', behavior: 'smooth' });
+  document.querySelector('.map-box').scrollIntoView({ block: 'center', behavior: calmMotion() ? 'auto' : 'smooth' });
   const at = along(r.coords);
   const total = at.at(-1);
   const spotAt = (m) => {
@@ -687,7 +735,7 @@ function renderRoutes() {
       const play = el('button', { type: 'button', className: 'primary play', textContent: 'Putar rute' });
       play.addEventListener('click', () => fly(r, play));
       play.hidden = calmMotion();
-      const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX rute ini' });
+      const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX' });
       gpx.addEventListener('click', () => saveGpx(r));
       const body = el('div', { className: 'route-body' }, el('div', { className: 'actions' }, play, gpx), streetList(r), photoStrip(r));
       if (r.elevation) body.append(climbChart(r));
@@ -826,6 +874,7 @@ function showView() {
   document.querySelectorAll('.tabs a').forEach((a) => (a.hash === `#${next}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const first = current === null;
   current = next;
+  if (next !== 'tempat') $(`activity-${next}`).append($('activity'));
   if (!first) scrollTo(0, 0);
   if (next !== 'rute') { land(); return; }
   if (map) { map.resize(); drawRoute(); } else initMap();
@@ -835,6 +884,7 @@ addEventListener('hashchange', showView);
 $('place-name').textContent = $('start-name').textContent = state.place.name;
 track.setKind(state.activity);
 renderDistance();
+renderStats([['Suhu terasa', null, '°C'], ['Hujan', null, '%'], ['PM2,5', null, 'µg']]);
 loadForecast();
 loadAir();
 loadSpots();
