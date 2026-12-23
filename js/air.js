@@ -10,7 +10,7 @@ export const LEVELS = [
   [500, 'Berbahaya', '#8a2b45', 'Jangan olahraga di luar.'],
 ];
 
-// at: posisi jarum 0-1. Tiap kategori mendapat lebar yang sama di meter.
+// at: posisi penunjuk 0-1. Tiap kategori mendapat lebar yang sama di meter.
 export function aqiInfo(aqi) {
   const v = Math.max(0, aqi);
   let i = LEVELS.findIndex(([max]) => Math.round(v) <= max);
@@ -23,8 +23,8 @@ export function aqiInfo(aqi) {
 const point = (t, r) => [120 - Math.cos(t * Math.PI) * r, 120 - Math.sin(t * Math.PI) * r].map((v) => v.toFixed(1)).join(' ');
 
 export function createMeter() {
-  const arcs = LEVELS.map(([, , color], i) => svg('path', { d: `M${point(i / 6 + 0.008, 98)}A98 98 0 0 1 ${point((i + 1) / 6 - 0.008, 98)}`, fill: 'none', stroke: color, 'stroke-width': 20 }));
-  const needle = svg('g', { class: 'needle' }, svg('path', { d: 'M114 120L120 38L126 120Z', fill: 'currentColor' }), svg('circle', { cx: 120, cy: 120, r: 11, fill: 'currentColor' }));
+  const arcs = LEVELS.map(([, , color], i) => svg('path', { d: `M${point(i / 6 + 0.021, 98)}A98 98 0 0 1 ${point((i + 1) / 6 - 0.021, 98)}`, fill: 'none', stroke: color, 'stroke-width': 13, 'stroke-linecap': 'round' }));
+  const needle = svg('g', { class: 'needle' }, svg('circle', { cx: 120, cy: 22, r: 11, class: 'knob' }));
   return {
     node: svg('svg', { viewBox: '0 0 240 134', 'aria-hidden': 'true' }, ...arcs, needle),
     set(at) { needle.style.transform = `rotate(${at * 180 - 90}deg)`; },

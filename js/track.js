@@ -1,24 +1,25 @@
-// Lintasan yang sekaligus grafik: warna lintasan = jam, tinggi tanjakan = skor.
+// Pemandangan yang sekaligus grafik: warna langit = jam, tinggi bukit = skor.
 import { createFigure, svg } from './figure.js';
 
-// [jam, atas, di belakang teks, cakrawala, tanjakan skor]
+// [jam, langit atas, di belakang teks, cakrawala, bukit skor]
 // Semua kecuali cakrawala dijaga cukup gelap agar teks putih selalu terbaca.
 export const TRACK = [
-  [4, '#14162e', '#3a2140', '#a8432a', '#101216'],
-  [5, '#3d1d3a', '#7a2c2c', '#e8642e', '#101216'],
-  [6, '#932f1a', '#bd3d10', '#ff8a3c', '#14161a'],
-  [9, '#c63d0a', '#cc410b', '#ff7d33', '#14161a'],
-  [15, '#c63d0a', '#cc410b', '#ff7d33', '#14161a'],
-  [17, '#b5340f', '#c63e0b', '#ff7a2a', '#14161a'],
-  [18, '#6d2230', '#a83318', '#ff6a2a', '#14161a'],
-  [19, '#2a1838', '#5e2233', '#c9482a', '#101216'],
-  [21, '#10122a', '#23183a', '#5a2a44', '#0c0e11'],
+  [4, '#101a38', '#22335c', '#4a6088', '#0b1f26'],
+  [5, '#1d2f5e', '#3d5483', '#a88fae', '#0c2a2c'],
+  [6, '#28508a', '#4a6b99', '#e0b4b8', '#0d3a35'],
+  [8, '#165d86', '#1f7391', '#8fcfd0', '#0d4a3d'],
+  [15, '#14597f', '#1d7088', '#8ccfc6', '#0d4a3d'],
+  [17, '#28508a', '#496a94', '#dcb6bd', '#0d4038'],
+  [18, '#2a3a70', '#514f82', '#c08da6', '#0c302f'],
+  [19, '#18244c', '#343c68', '#6f6590', '#0b2329'],
+  [21, '#0e1730', '#1c2b4c', '#38507a', '#0a1b22'],
 ];
+const SUN = '#ffe08a';
 const RAIN = '#4c5560';
 const EDGE = 30;
 const AXIS = 74;
 const HEADROOM = 106;
-const SAMPLES = 72;
+const SAMPLES = 140;
 
 const parse = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -58,28 +59,19 @@ export function createTrack({ hero, scene, range, onChange }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let painted = '';
 
-  // Garis lintasan dengan nomor jalur. Ikut berputar saat jam digeser.
-  const LANES = [190, 246, 302, 358, 414, 470];
-  const numbers = svg('g', { class: 'lane-numbers' });
-  LANES.slice(0, -1).forEach((radius, i) => {
-    for (let a = 8; a < 360; a += 40) {
-      const t = svg('text', { transform: `rotate(${a}) translate(0 ${-radius - 28}) rotate(90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-      t.textContent = i + 1;
-      numbers.append(t);
-    }
-  });
-  const lanes = svg('svg', { class: 'lanes', viewBox: '-480 -480 960 960', 'aria-hidden': 'true' }, ...LANES.map((radius) => svg('circle', { r: radius, pathLength: 1 })), numbers);
-  hero.prepend(lanes);
-
   const ridge = svg('path', {});
-  const rim = svg('path', { fill: 'none', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2 });
-  const flag = svg('g', {}, svg('path', { d: 'M0 2V-34', stroke: '#fff', 'stroke-width': 2.5, 'stroke-linecap': 'round' }), svg('path', { d: 'M1 -34H25V-18H1Z', fill: '#fff' }), svg('path', { d: 'M1 -34h8v8h8v-8h8v8h-8v8h-8v-8h-8z', fill: '#14161a' }));
+  const rim = svg('path', { fill: 'none', stroke: '#fff', 'stroke-opacity': 0.35, 'stroke-width': 1.5 });
+  // Titik kuning menandai jam terbaik saat pelari digeser menjauh.
+  const flag = svg('circle', { r: 7, fill: SUN, stroke: '#fff', 'stroke-width': 3 });
+  const sun = svg('g', {}, ...[[62, 0.1], [42, 0.18], [25, 1]].map(([r, opacity]) => svg('circle', { r, opacity })));
+  const far = svg('path', {});
+  const near2 = svg('path', {});
   const axis = svg('g', { class: 'axis' });
-  const badgeText = svg('text', { y: -80, 'text-anchor': 'middle' });
+  const badgeText = svg('text', { y: -83.5, 'text-anchor': 'middle' });
   const figure = createFigure();
   const runner = svg('g', { class: 'runner' }, figure.node);
-  const handle = svg('g', { class: 'handle' }, svg('path', { d: 'M-27 -102H33L27 -72H-33Z', fill: '#14161a' }), badgeText, runner);
-  const art = svg('svg', { 'aria-hidden': 'true' }, ridge, rim, flag, axis, handle);
+  const handle = svg('g', { class: 'handle' }, svg('rect', { x: -28, y: -106, width: 56, height: 32, rx: 16, fill: '#fff' }), badgeText, runner);
+  const art = svg('svg', { 'aria-hidden': 'true' }, sun, far, near2, ridge, rim, flag, axis, handle);
   const rain = document.createElement('canvas');
   rain.setAttribute('aria-hidden', 'true');
   scene.prepend(art, rain);
@@ -125,6 +117,28 @@ export function createTrack({ hero, scene, range, onChange }) {
       painted = paint;
       hero.style.background = `linear-gradient(${top} 0, ${back} ${mid}px, ${low} calc(100% - ${AXIS + 20}px), ${low})`;
       ridge.setAttribute('fill', hill);
+      far.setAttribute('fill', css(mix(colors[2], colors[3], 0.4)));
+      near2.setAttribute('fill', css(mix(colors[2], colors[3], 0.7)));
+    }
+    // Matahari melintas dari pagi ke sore, bulan menggantikannya di malam hari.
+    // Pergantiannya terjadi saat keduanya di balik bukit.
+    const day = hourShown >= 5.3 && hourShown < 18.2;
+    const f = day ? (hourShown - 5.3) / 12.9 : ((hourShown - 18.2 + 24) % 24) / 11.1;
+    const peak = W > 900 ? 140 : 46;
+    sun.setAttribute('transform', `translate(${(W * (0.12 + 0.76 * f)).toFixed(1)} ${(peak + (1 - Math.sin(Math.PI * f)) * (H - AXIS - peak)).toFixed(1)}) scale(${day ? 1 : 0.7})`);
+    sun.setAttribute('fill', day ? SUN : '#e6ecf5');
+    sun.setAttribute('opacity', (1 - wet * 0.75).toFixed(2));
+
+    // Bukit belakang bergeser lebih pelan daripada pelari.
+    const hills = [[far, 0.45, 92, 16, 150, 0.16], [near2, 0.8, 50, 12, 95, 0.3]];
+    for (const [node, follow, lift, wave, long, drift] of hills) {
+      let d = `M-2 ${H + 2}`;
+      for (let i = 0; i <= 48; i++) {
+        const x = (i / 48) * (W + 4) - 2;
+        const s = shown[Math.round(clamp((x - EDGE) / (W - EDGE * 2), 0, 1) * SAMPLES)];
+        d += `L${x.toFixed(1)} ${(yOf(s * follow) - lift - Math.sin(x / long + long + pos * drift) * wave).toFixed(1)}`;
+      }
+      node.setAttribute('d', `${d}L${W + 2} ${H + 2}Z`);
     }
 
     let line = '';
@@ -148,7 +162,6 @@ export function createTrack({ hero, scene, range, onChange }) {
     const slope = clamp((yOf(ridgeAt(Math.min(points.length - 1, pos + 0.15))) - yOf(ridgeAt(Math.max(0, pos - 0.15)))) / Math.max(1, xOf(0.3) - xOf(0)), -0.5, 0.5);
     runner.setAttribute('transform', `rotate(${(slope * 28).toFixed(1)}) scale(${(1.45 * facing).toFixed(2)} 1.45)`);
     figure.set(kind, phase);
-    lanes.style.transform = `rotate(${(pos * -5).toFixed(2)}deg)`;
     const badge = String(dragging || !points.length ? Math.round(score) : near().score);
     if (badgeText.textContent !== badge) badgeText.textContent = badge;
     flag.setAttribute('opacity', bestIndex >= 0 ? clamp(Math.abs(pos - bestIndex) * 2 - 0.4, 0, 1).toFixed(2) : 0);

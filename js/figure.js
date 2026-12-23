@@ -47,13 +47,16 @@ export function pose(kind, phase) {
   return { legs: legs.map((l) => l.map(down)), arms: [arm(phase), arm(phase + Math.PI)], torso: [[0, 0], neck].map(down), head: down(from(neck, Math.PI - g.lean, 6.5)) };
 }
 
-const line = (pts) => `M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}`;
+const at = (p) => p.map((v) => v.toFixed(1)).join(' ');
+const mid = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+// Lutut dan siku dibulatkan supaya geraknya terlihat luwes.
+const line = ([a, b, c]) => (c ? `M${at(a)}L${at(mid(b, a, 0.55))}Q${at(b)} ${at(mid(b, c, 0.55))}L${at(c)}` : `M${at(a)}L${at(b)}`);
 
 export function createFigure() {
   const limb = (w, o) => svg('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': w, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: o });
   const wheels = svg('path', { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linejoin': 'round' });
-  const [backArm, backLeg, torso, leg, arm] = [limb(3, 0.55), limb(4, 0.55), limb(5.5, 1), limb(4, 1), limb(3, 1)];
-  const head = svg('circle', { r: 4.2, fill: 'currentColor' });
+  const [backArm, backLeg, torso, leg, arm] = [limb(3.4, 0.6), limb(4.6, 0.6), limb(6.6, 1), limb(4.6, 1), limb(3.4, 1)];
+  const head = svg('circle', { r: 4.6, fill: 'currentColor' });
   const node = svg('g', { class: 'figure' }, wheels, backArm, backLeg, torso, leg, arm, head);
   return {
     node,

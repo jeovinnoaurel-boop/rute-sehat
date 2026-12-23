@@ -1,6 +1,6 @@
 import { ACTIVITIES, TIMES, grade, mergeHours, localNow, planDay, bestHour } from './score.js';
 import { distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
-import { createTrack } from './track.js';
+import { createTrack, trackAt } from './track.js';
 import { createFigure, svg } from './figure.js';
 import { SPOTS, nearest, parksNear } from './spots.js';
 import { photosAlong } from './photos.js';
@@ -87,7 +87,7 @@ async function loadForecast() {
   const q = `latitude=${lat.toFixed(3)}&longitude=${lon.toFixed(3)}&timezone=auto&forecast_days=3`;
   $('retry').hidden = true;
   $('why').hidden = $('back').hidden = true;
-  $('clock').textContent = '';
+  setClock('');
   $('headline').textContent = 'Menghitung jam terbaik';
   $('reason').textContent = 'Mengambil prakiraan cuaca dan polusi.';
   const [weather, air] = await Promise.allSettled([
@@ -118,13 +118,14 @@ async function loadForecast() {
 
 const track = createTrack({ hero: $('hero'), scene: $('scene'), range: $('hour'), onChange: (i) => { state.picked = view.scored[i].hour; renderHour(); } });
 let view = { scored: [], best: null };
+let current = null;
 
 function renderWhen() {
   if (!state.forecast) {
     view = { scored: [], best: null };
     track.setData([], -1, 0);
     $('headline').textContent = 'Prakiraan belum bisa dimuat';
-    $('clock').textContent = '';
+    setClock('');
     $('reason').textContent = 'Layanan cuaca tidak menjawab. Periksa koneksi internetmu, lalu coba lagi.';
     $('retry').hidden = false;
     $('why').hidden = $('back').hidden = $('stats').hidden = true;
@@ -156,10 +157,34 @@ function renderWhen() {
   const index = Math.max(0, scored.findIndex((h) => h.hour === (state.picked ?? best.hour)));
   track.setData(scored, scored.indexOf(best), index);
   renderHour();
-  $('announce').textContent = `${$('headline').textContent} ${$('clock').textContent}. ${$('reason').textContent}`;
+  $('announce').textContent = `${$('headline').textContent} ${$('clock').dataset.time}. ${$('reason').textContent}`;
+}
+
+// Tiap angka jam menggulung ke angka barunya.
+function setClock(time) {
+  const clock = $('clock');
+  if (clock.dataset.time === time) return;
+  clock.dataset.time = time;
+  if (!time) { clock.replaceChildren(); return; }
+  if (!clock.firstChild) {
+    const wheel = () => el('span', { className: 'wheel' }, el('span', {}, ...Array.from({ length: 10 }, (_, d) => el('i', { textContent: d }))));
+    const face = el('span', { className: 'face' }, wheel(), wheel(), '.', wheel(), wheel());
+    face.setAttribute('aria-hidden', 'true');
+    clock.append(el('span', { className: 'sr' }), face);
+  }
+  clock.firstChild.textContent = time;
+  const digits = time.replace('.', '');
+  clock.querySelectorAll('.wheel > span').forEach((w, i) => { w.style.transform = `translateY(${digits[i] * -10}%)`; });
+}
+
+// Bilah status ikut warna langit.
+function tint() {
+  const h = state.picked ?? view.best?.hour ?? 12;
+  document.querySelector('meta[name=theme-color]').content = current === 'jam' ? `rgb(${trackAt(h)[0].map(Math.round)})` : dark ? '#000000' : '#f1f5f4';
 }
 
 function renderHour() {
+  tint();
   const { scored, best, notes, day } = view;
   const h = scored.find((x) => x.hour === state.picked) ?? best;
   const { verb } = ACTIVITIES[state.activity];
@@ -168,9 +193,7 @@ function renderHour() {
   const isBest = h === best;
   $('headline').textContent = !isBest ? `${Verb} jam segini: ${grade(h.score).toLowerCase()}`
     : best.score >= 40 ? `${Verb} paling pas jam` : `${day} kurang cocok untuk ${verb}, paling mendingan jam`;
-  if ($('clock').textContent !== jam(h.hour)) {
-    $('clock').textContent = jam(h.hour);
-  }
+  setClock(jam(h.hour));
   const old = state.stale ? ` Kamu sedang offline, ini data dari ${new Date(state.forecast.savedAt).toLocaleString('id-ID', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
   $('reason').textContent = `${full}. Skor nyaman ${h.score} dari 100.${old}`;
   $('why').textContent = notes;
@@ -433,8 +456,17 @@ function showSpots(list, note) {
 }
 
 // Sampul: foto kalau ada, garis lintasan kalau tidak ada atau gagal dimuat.
+// Tempat tanpa foto mendapat pemandangan bukitnya sendiri.
+function hillsFor(name) {
+  const n = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
+  const hill = (y, wave, shift) => `M0 180V${y}${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${(y - Math.sin(i / 5 + shift) * wave).toFixed(1)}`).join('')}V180Z`;
+  return svg('svg', { viewBox: '0 0 320 180', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' },
+    svg('circle', { cx: 60 + (n % 200), cy: 46 + (n % 22), r: 20, fill: '#ffe08a' }),
+    svg('path', { d: hill(98, 14, n), fill: '#5aa39c' }), svg('path', { d: hill(120, 12, n * 1.7), fill: '#2b7a6b' }), svg('path', { d: hill(146, 9, n * 2.3), fill: '#0d4a3d' }));
+}
+
 function cover(s) {
-  const box = el('div', { className: 'cover' }, svg('svg', { viewBox: '0 0 320 180', 'aria-hidden': 'true' }, ...[70, 110, 150, 190, 230].map((r) => svg('circle', { cx: 300, cy: 20, r }))));
+  const box = el('div', { className: 'cover' }, hillsFor(s.name));
   if (s.photo) {
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
     img.addEventListener('load', () => img.classList.add('in'));
@@ -493,6 +525,7 @@ let flight = 0;
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 let dark = darkQuery.matches;
 const mapStyle = () => `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`;
+const EASE = 'cubic-bezier(.32, .72, 0, 1)';
 const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function initMap() {
@@ -533,9 +566,9 @@ function initMap() {
     map.addSource('route', { type: 'geojson', data: emptyLine() });
     const layout = { 'line-cap': 'round', 'line-join': 'round' };
     map.addLayer({ id: 'route-edge', type: 'line', source: 'route', layout, paint: { 'line-color': dark ? '#0d0f12' : '#fff', 'line-width': 9 } });
-    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout, paint: { 'line-color': dark ? '#ff7d33' : '#cc410b', 'line-width': 5 } });
+    map.addLayer({ id: 'route-line', type: 'line', source: 'route', layout, paint: { 'line-color': dark ? '#6fdcb4' : '#0b7a5e', 'line-width': 5 } });
     map.addSource('spots', { type: 'geojson', data: emptyLine() });
-    map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: { 'circle-radius': 7, 'circle-color': dark ? '#ff7d33' : '#cc410b', 'circle-stroke-width': 3, 'circle-stroke-color': dark ? '#0d0f12' : '#fff' } });
+    map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: { 'circle-radius': 7, 'circle-color': dark ? '#6fdcb4' : '#0b7a5e', 'circle-stroke-width': 3, 'circle-stroke-color': dark ? '#0d0f12' : '#fff' } });
     map.addLayer({ id: 'spot-names', type: 'symbol', source: 'spots', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8] }, paint: { 'text-color': dark ? '#f3f4f6' : '#14161a', 'text-halo-color': dark ? '#0d0f12' : '#fff', 'text-halo-width': 2 } });
     map.addSource('me', { type: 'geojson', data: emptyLine() });
     map.addLayer({ id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 9, 'circle-color': '#fff', 'circle-stroke-width': 5, 'circle-stroke-color': '#14161a' } });
@@ -720,6 +753,28 @@ function loadPhotos(r) {
   return r.photoJob;
 }
 
+// Buka atau tutup isi dengan tinggi yang bergerak halus.
+function unfold(box, open = true) {
+  if (calmMotion()) return Promise.resolve();
+  const full = { height: `${box.offsetHeight}px`, opacity: 1 };
+  const none = { height: 0, opacity: 0, paddingTop: 0, paddingBottom: 0 };
+  box.style.overflow = 'hidden';
+  const a = box.animate(open ? [none, full] : [full, none], { duration: open ? 420 : 300, easing: EASE });
+  return a.finished.catch(() => {}).then(() => { box.style.overflow = ''; });
+}
+document.querySelector('.group > summary').addEventListener('click', async (e) => {
+  e.preventDefault();
+  const box = e.currentTarget.parentElement;
+  if (box.dataset.busy) return;
+  box.dataset.busy = '1';
+  const opening = !box.open;
+  box.classList.toggle('turned', opening);
+  if (opening) box.open = true;
+  await unfold($('detail'), opening);
+  box.open = opening;
+  delete box.dataset.busy;
+});
+
 function renderRoutes() {
   const { kmh } = ACTIVITIES[state.activity];
   $('routes').replaceChildren(...state.routes.map((r, i) => {
@@ -729,7 +784,18 @@ function renderRoutes() {
     if (known(r.climb)) facts.append(fact(num(r.climb), 'm naik'));
     const head = el('button', { type: 'button', className: 'route-head' }, shapeOf(r.coords), el('span', {}, el('strong', { textContent: titleOf(r) }), facts));
     head.setAttribute('aria-pressed', on);
-    head.addEventListener('click', () => { if (on) return; state.route = i; $('routes').classList.add('still'); renderRoutes(); $('routes').children[i].firstChild.focus({ preventScroll: true }); });
+    head.addEventListener('click', () => {
+      if (on) return;
+      const top = head.getBoundingClientRect().top;
+      state.route = i;
+      $('routes').classList.add('still');
+      renderRoutes();
+      // Kartu yang diketuk tetap di tempat, lalu isinya membuka.
+      const [card, body] = $('routes').children[i].children;
+      card.focus({ preventScroll: true });
+      scrollBy({ top: card.getBoundingClientRect().top - top, behavior: 'instant' });
+      unfold(body);
+    });
     const li = el('li', {}, head);
     if (on) {
       const play = el('button', { type: 'button', className: 'primary play', textContent: 'Putar rute' });
@@ -866,16 +932,36 @@ document.addEventListener('visibilitychange', () => {
 /* ---------- Menu bawah ---------- */
 
 const VIEWS = ['jam', 'rute', 'tempat'];
-let current = null;
+const tabThumb = el('i', { className: 'tab-thumb' });
+document.querySelector('.tabs').prepend(tabThumb);
+function placeTab(still) {
+  const on = document.querySelector('.tabs a[aria-current]');
+  if (!on) return;
+  if (still) tabThumb.style.transition = 'none';
+  tabThumb.style.width = `${on.offsetWidth}px`;
+  tabThumb.style.transform = `translateX(${on.offsetLeft}px)`;
+  if (still) { void tabThumb.offsetWidth; tabThumb.style.transition = ''; }
+}
+new ResizeObserver(() => placeTab(true)).observe(document.querySelector('.tabs'));
 function showView() {
   const next = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jam';
   if (next === current) return;
+  const from = VIEWS.indexOf(current);
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== next;
   document.querySelectorAll('.tabs a').forEach((a) => (a.hash === `#${next}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const first = current === null;
   current = next;
   if (next !== 'tempat') $(`activity-${next}`).append($('activity'));
-  if (!first) scrollTo(0, 0);
+  tint();
+  placeTab(first);
+  if (!first) {
+    scrollTo({ top: 0, behavior: 'instant' });
+    // Halaman baru datang dari arah tabnya.
+    if (!calmMotion()) {
+      const side = Math.sign(VIEWS.indexOf(next) - from) * 28;
+      $(`view-${next}`).animate([{ opacity: 0, transform: `translateX(${side}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
+    }
+  }
   if (next !== 'rute') { land(); return; }
   if (map) { map.resize(); drawRoute(); } else initMap();
 }

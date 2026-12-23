@@ -8,7 +8,7 @@ Tes logika: `npm test`
 - `js/score.js`: skor per jam, kebiasaan, dan pemilihan jam. Bobotnya tebakan awal, ubah di sini.
 - `js/route.js`: pembuatan rute, jalan berulang, tanjakan, GPX.
 - `js/app.js`: tampilan dan pengambilan data.
-- `js/track.js`: lintasan dan grafik skor. `js/figure.js`: figur pelari. `js/air.js`: meter AQI.
+- `js/track.js`: pemandangan dan grafik skor. `js/figure.js`: figur pelari. `js/air.js`: meter AQI.
 - `js/spots.js`: daftar tempat lari populer, tambahkan kotamu di sini. `js/spot-photos.js`: fotonya, dipilih manual.
 - `js/photos.js`: foto di dekat rute dari Wikimedia Commons, selalu dengan kredit.
 - `sw.js`: membuka app saat offline. Peta dan rute tetap butuh internet.
