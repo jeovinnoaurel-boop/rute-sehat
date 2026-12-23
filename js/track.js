@@ -1,25 +1,23 @@
-// Pemandangan yang sekaligus grafik: warna langit = jam, tinggi bukit = skor.
+// Lintasan yang sekaligus grafik: warna lintasan = jam, tinggi tanjakan = skor.
+import { createFigure, svg } from './figure.js';
 
-// [jam, langit atas, langit di belakang teks, cakrawala, bukit jauh, bukit skor]
-// Dua warna pertama dijaga cukup gelap agar teks putih selalu terbaca.
-export const SKY = [
-  [4, '#0b1233', '#1f2a57', '#51507f', '#2a3158', '#0f2233'],
-  [5, '#1a2a55', '#5a4560', '#e08d7f', '#5d4c66', '#142b3a'],
-  [6, '#24507f', '#85565a', '#ffc08a', '#94706f', '#1b3f47'],
-  [7, '#1c5a8f', '#3a7299', '#ffdfae', '#6f97a0', '#1c5149'],
-  [9, '#125f9a', '#2273a6', '#b5e2ee', '#6faab5', '#1b5f4c'],
-  [12, '#0e5f9f', '#1b74ab', '#a6dcf0', '#67a8b8', '#1a634c'],
-  [15, '#165e95', '#2f729c', '#f3e2b8', '#7da3a0', '#1f5c4a'],
-  [17, '#2a4c80', '#83526a', '#ffb873', '#a0716f', '#213f45'],
-  [18, '#272b5c', '#7a4160', '#ff9466', '#7d4a66', '#1a2f3d'],
-  [19, '#151c42', '#392f58', '#95587a', '#40365d', '#122536'],
-  [21, '#080e26', '#152042', '#34426b', '#1c2949', '#0b1b2a'],
+// [jam, atas, di belakang teks, cakrawala, tanjakan skor]
+// Semua kecuali cakrawala dijaga cukup gelap agar teks putih selalu terbaca.
+export const TRACK = [
+  [4, '#14162e', '#3a2140', '#a8432a', '#101216'],
+  [5, '#3d1d3a', '#7a2c2c', '#e8642e', '#101216'],
+  [6, '#932f1a', '#bd3d10', '#ff8a3c', '#14161a'],
+  [9, '#c63d0a', '#cc410b', '#ff7d33', '#14161a'],
+  [15, '#c63d0a', '#cc410b', '#ff7d33', '#14161a'],
+  [17, '#b5340f', '#c63e0b', '#ff7a2a', '#14161a'],
+  [18, '#6d2230', '#a83318', '#ff6a2a', '#14161a'],
+  [19, '#2a1838', '#5e2233', '#c9482a', '#101216'],
+  [21, '#10122a', '#23183a', '#5a2a44', '#0c0e11'],
 ];
-const RAIN = '#566675';
-const SVG = 'http://www.w3.org/2000/svg';
+const RAIN = '#4c5560';
 const EDGE = 30;
 const AXIS = 74;
-const HEADROOM = 74;
+const HEADROOM = 106;
 const SAMPLES = 72;
 
 const parse = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -27,15 +25,15 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const css = (c) => `rgb(${c.map(Math.round).join(' ')})`;
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const table = SKY.map(([h, ...c]) => [h, c.map(parse)]);
+const table = TRACK.map(([h, ...c]) => [h, c.map(parse)]);
 
-export function skyAt(hour, wet = 0) {
+export function trackAt(hour, wet = 0) {
   const h = clamp(hour, table[0][0], table.at(-1)[0]);
   const i = Math.max(1, table.findIndex(([t]) => t >= h));
   const [h0, a] = table[i - 1];
   const [h1, b] = table[i];
   const t = (h - h0) / (h1 - h0);
-  return a.map((c, k) => mix(mix(c, b[k], t), parse(RAIN), wet * [0.35, 0.4, 0.6, 0.5, 0.12][k]));
+  return a.map((c, k) => mix(mix(c, b[k], t), parse(RAIN), wet * [0.4, 0.4, 0.55, 0.1][k]));
 }
 
 // Catmull-Rom, dibatasi 0-100.
@@ -56,34 +54,32 @@ export function spring(x, v, goal, w, dt) {
   return [goal + (d + c * dt) * e, (v - w * c * dt) * e];
 }
 
-function svg(tag, attrs, ...kids) {
-  const n = document.createElementNS(SVG, tag);
-  for (const k in attrs) n.setAttribute(k, attrs[k]);
-  n.append(...kids);
-  return n;
-}
-
-export function createSky({ hero, scene, range, onChange }) {
+export function createTrack({ hero, scene, range, onChange }) {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const below = document.querySelector('main');
   let painted = '';
-  const themeMeta = document.querySelector('meta[name=theme-color]');
 
-  const stars = svg('g', { fill: '#fff' });
-  const far = svg('path', {});
-  const sun = svg('g', {}, svg('circle', { r: 64, fill: 'url(#glow)' }), svg('circle', { r: 23, fill: '#ffd27a' }));
-  const moon = svg('path', { d: 'M8 -19 A20 20 0 1 0 19 8 A16 16 0 0 1 8 -19Z', fill: '#f4f0dc' });
+  // Garis lintasan dengan nomor jalur. Ikut berputar saat jam digeser.
+  const LANES = [190, 246, 302, 358, 414, 470];
+  const numbers = svg('g', { class: 'lane-numbers' });
+  LANES.slice(0, -1).forEach((radius, i) => {
+    for (let a = 8; a < 360; a += 40) {
+      const t = svg('text', { transform: `rotate(${a}) translate(0 ${-radius - 28}) rotate(90)`, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
+      t.textContent = i + 1;
+      numbers.append(t);
+    }
+  });
+  const lanes = svg('svg', { class: 'lanes', viewBox: '-480 -480 960 960', 'aria-hidden': 'true' }, ...LANES.map((radius) => svg('circle', { r: radius, pathLength: 1 })), numbers);
+  hero.prepend(lanes);
+
   const ridge = svg('path', {});
   const rim = svg('path', { fill: 'none', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2 });
-  const flag = svg('g', {}, svg('path', { d: 'M0 2V-32', stroke: '#fff', 'stroke-width': 2.5, 'stroke-linecap': 'round' }), svg('path', { d: 'M1 -32L20 -25L1 -18Z', fill: '#ff9a4d' }));
+  const flag = svg('g', {}, svg('path', { d: 'M0 2V-34', stroke: '#fff', 'stroke-width': 2.5, 'stroke-linecap': 'round' }), svg('path', { d: 'M1 -34H25V-18H1Z', fill: '#fff' }), svg('path', { d: 'M1 -34h8v8h8v-8h8v8h-8v8h-8v-8h-8z', fill: '#14161a' }));
   const axis = svg('g', { class: 'axis' });
-  const badgeText = svg('text', { y: -27, 'text-anchor': 'middle' });
-  const handle = svg('g', { class: 'handle' },
-    svg('rect', { x: -25, y: -48, width: 50, height: 31, rx: 15.5, fill: '#fff' }), badgeText,
-    svg('circle', { r: 11, fill: '#fff' }), svg('circle', { r: 6, fill: '#ff9a4d' }));
-  const glow = svg('radialGradient', { id: 'glow' },
-    svg('stop', { offset: 0.3, 'stop-color': '#ffd99a', 'stop-opacity': 0.55 }), svg('stop', { offset: 1, 'stop-color': '#ffd99a', 'stop-opacity': 0 }));
-  const art = svg('svg', { 'aria-hidden': 'true' }, svg('defs', {}, glow), stars, sun, moon, far, ridge, rim, flag, axis, handle);
+  const badgeText = svg('text', { y: -80, 'text-anchor': 'middle' });
+  const figure = createFigure();
+  const runner = svg('g', { class: 'runner' }, figure.node);
+  const handle = svg('g', { class: 'handle' }, svg('path', { d: 'M-27 -102H33L27 -72H-33Z', fill: '#14161a' }), badgeText, runner);
+  const art = svg('svg', { 'aria-hidden': 'true' }, ridge, rim, flag, axis, handle);
   const rain = document.createElement('canvas');
   rain.setAttribute('aria-hidden', 'true');
   scene.prepend(art, rain);
@@ -98,14 +94,18 @@ export function createSky({ hero, scene, range, onChange }) {
   let shown = new Array(SAMPLES + 1).fill(12);
   let goal = shown;
   let hourShown = new Date().getHours();
-  let pos = 0; // posisi matahari, dalam indeks jam
+  let pos = 0; // posisi pelari, dalam indeks jam
   let speed = 0;
+  let kind = 'lari';
+  let phase = 0.9;
+  let facing = 1;
   let target = 0;
   let wet = 0;
   let dragging = false;
   let selected = -1;
   let frame = 0;
   let last = 0;
+  let lastX = null;
   let visible = true;
 
   const xOf = (i) => (points.length > 1 ? EDGE + (i / (points.length - 1)) * (W - EDGE * 2) : W / 2);
@@ -118,14 +118,12 @@ export function createSky({ hero, scene, range, onChange }) {
   const near = () => points[clamp(Math.round(target), 0, points.length - 1)];
 
   function draw(dt) {
-    const colors = skyAt(hourShown, wet).map((c) => c.map(Math.round));
-    const [top, back, low, hillFar, hill] = colors.map(css);
+    const colors = trackAt(hourShown, wet).map((c) => c.map(Math.round));
+    const [top, back, low, hill] = colors.map(css);
     const paint = colors.join();
     if (paint !== painted || !dt) {
       painted = paint;
       hero.style.background = `linear-gradient(${top} 0, ${back} ${mid}px, ${low} calc(100% - ${AXIS + 20}px), ${low})`;
-      below.style.background = hill;
-      far.setAttribute('fill', hillFar);
       ridge.setAttribute('fill', hill);
     }
 
@@ -139,20 +137,18 @@ export function createSky({ hero, scene, range, onChange }) {
     rim.setAttribute('d', `M0 ${y0}${line.replace('M', 'L')}L${W} ${y1}`);
 
     const x = xOf(pos);
-    const height = Math.sin((Math.PI * (hourShown - 5.4)) / 12.9);
-    // Saat rendah, matahari mengintip dari balik bukit alih-alih tertutup.
-    const arc = lerp(H - AXIS - 6, 46, clamp(height, -0.3, 1));
-    const sunY = lerp(arc, Math.min(arc, yOf(ridgeAt(pos)) - 14), clamp(height * 8, 0, 1));
-    sun.setAttribute('transform', `translate(${x.toFixed(1)} ${sunY.toFixed(1)})`);
-    sun.setAttribute('opacity', (clamp(height * 5 + 1, 0, 1) * (1 - wet * 0.65)).toFixed(2));
-    const dark = clamp(-height * 5, 0, 1);
-    moon.setAttribute('transform', `translate(${(x > W / 2 ? x - 74 : x + 74).toFixed(1)} 44)`);
-    moon.setAttribute('opacity', (dark * (1 - wet * 0.6)).toFixed(2));
-    stars.setAttribute('opacity', (dark * (1 - wet)).toFixed(2));
-
     const score = ridgeAt(pos);
     handle.setAttribute('transform', `translate(${x.toFixed(1)} ${yOf(score).toFixed(1)})`);
     handle.setAttribute('opacity', points.length ? 1 : 0);
+    // Kaki melangkah sejauh jarak yang ditempuh di layar.
+    const moved = x - (lastX ?? x);
+    lastX = x;
+    if (Math.abs(moved) > 0.4) facing = moved < 0 ? -1 : 1;
+    phase += Math.abs(moved) * 0.11;
+    const slope = clamp((yOf(ridgeAt(Math.min(points.length - 1, pos + 0.15))) - yOf(ridgeAt(Math.max(0, pos - 0.15)))) / Math.max(1, xOf(0.3) - xOf(0)), -0.5, 0.5);
+    runner.setAttribute('transform', `rotate(${(slope * 28).toFixed(1)}) scale(${(1.45 * facing).toFixed(2)} 1.45)`);
+    figure.set(kind, phase);
+    lanes.style.transform = `rotate(${(pos * -5).toFixed(2)}deg)`;
     const badge = String(dragging || !points.length ? Math.round(score) : near().score);
     if (badgeText.textContent !== badge) badgeText.textContent = badge;
     flag.setAttribute('opacity', bestIndex >= 0 ? clamp(Math.abs(pos - bestIndex) * 2 - 0.4, 0, 1).toFixed(2) : 0);
@@ -193,7 +189,6 @@ export function createSky({ hero, scene, range, onChange }) {
     draw(dt);
     const moving = Math.abs(target - pos) > 0.002 || Math.abs(speed) > 0.002 || Math.abs(hour - hourShown) > 0.005
       || Math.abs(wet - wetGoal) > 0.005 || shown.some((v, i) => Math.abs(v - goal[i]) > 0.1);
-    if (!moving) themeMeta.content = css(skyAt(hourShown, wet)[0]);
     if (visible && !document.hidden && (moving || dragging || (wet > 0.05 && !calm.matches))) wake();
   }
   function wake() { if (!frame) frame = requestAnimationFrame(tick); }
@@ -201,16 +196,14 @@ export function createSky({ hero, scene, range, onChange }) {
   function resize() {
     W = scene.clientWidth;
     H = scene.clientHeight;
-    mid = hero.firstElementChild.offsetHeight;
+    if (!W) return;
+    lastX = null;
+    mid = scene.offsetTop;
     const dpr = Math.min(2, devicePixelRatio || 1);
     rain.width = W * dpr;
     rain.height = H * dpr;
     pen.setTransform(dpr, 0, 0, dpr, 0, 0);
     art.setAttribute('viewBox', `0 0 ${W} ${H}`);
-    let d = `M0 ${H}`;
-    for (let i = 0; i <= 40; i++) d += `L${(i / 40) * W} ${H - AXIS - 62 - Math.sin(i * 0.33 + 1) * 24 - Math.sin(i * 0.81) * 9}`;
-    far.setAttribute('d', `${d}L${W} ${H}Z`);
-    stars.replaceChildren(...Array.from({ length: Math.round(W / 14) }, (_, i) => svg('circle', { cx: (i * 97.3) % W, cy: (i * 53.7) % (H * 0.45), r: i % 4 ? 0.9 : 1.5 })));
     drawAxis();
     draw(0);
     wake();
@@ -280,6 +273,7 @@ export function createSky({ hero, scene, range, onChange }) {
       drawAxis();
       wake();
     },
+    setKind(k) { kind = k; draw(0); },
     moveTo(index) { target = index; select(index); wake(); },
   };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreHour, mergeHours, localNow, hoursFor, bestHour, planDay } from '../js/score.js';
-import { distance, offset, loopPoints, repeatShare, climbOf, trimSpurs } from '../js/route.js';
+import { joinSteps, streetsOf, distance, offset, loopPoints, repeatShare, climbOf, trimSpurs } from '../js/route.js';
 
 const ideal = { feels: 24, pm25: 8, rainProb: 0, rainMm: 0, uv: 1, wind: 5, isDay: true };
 
@@ -103,4 +103,14 @@ test('cabang buntu dibuang, putaran utuh', () => {
   const [a, b, c, d, e] = [[0, 0], [0, 1], [1, 1], [0, 2], [0, 3]];
   assert.deepEqual(trimSpurs([a, b, d, e, d, b, c, a]), [a, b, c, a]);
   assert.deepEqual(trimSpurs([a, b, c, a]), [a, b, c, a]);
+});
+
+test('nama jalan digabung per ruas, cabang buntu tidak ikut dihitung', () => {
+  const [a, b, c, d] = [[107.6, -6.9], [107.61, -6.9], [107.61, -6.91], [107.62, -6.91]];
+  const r = joinSteps([{ name: 'Jalan A', coords: [a, b] }, { name: 'Gang Buntu', coords: [b, c] }, { name: 'Gang Buntu', coords: [c, b] }, { name: '', coords: [b, d] }, { name: 'Jalan A', coords: [d, d] }]);
+  assert.deepEqual(r.coords, [a, b, d]);
+  assert.deepEqual(r.names, ['Jalan A', '']);
+  const s = streetsOf(r);
+  assert.deepEqual(s.list.map((x) => x.name), ['Jalan A']);
+  assert.ok(Math.abs(s.list[0].meters - distance(a, b)) < 1 && s.unnamed > 1000);
 });

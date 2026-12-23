@@ -46,7 +46,7 @@ export function repeatShare(coords) {
   let repeated = 0;
   for (let i = 1; i < coords.length; i++) {
     const len = distance(coords[i - 1], coords[i]);
-    const key = [coords[i - 1].join(), coords[i].join()].sort().join('|');
+    const key = edge(coords[i - 1], coords[i]);
     total += len;
     if (seen.has(key)) repeated += len;
     seen.add(key);
@@ -65,6 +65,33 @@ export function trimSpurs(coords) {
   return out;
 }
 
+const edge = (a, b) => [a.join(), b.join()].sort().join('|');
+
+// Gabungkan langkah OSRM jadi satu garis, sambil mengingat nama jalan tiap ruas.
+export function joinSteps(steps) {
+  const line = [];
+  const nameOf = new Map();
+  for (const s of steps) {
+    s.coords.forEach((c, i) => {
+      if (i && s.name) nameOf.set(edge(s.coords[i - 1], c), s.name);
+      if (line.at(-1)?.join() !== c.join()) line.push(c);
+    });
+  }
+  const coords = trimSpurs(line);
+  return { coords, names: coords.slice(1).map((c, i) => nameOf.get(edge(coords[i], c)) ?? '') };
+}
+
+// Nama jalan sesuai urutan dilewati, dengan total jaraknya. Ruas di bawah 40 m diabaikan.
+export function streetsOf({ coords, names }) {
+  const total = new Map();
+  let unnamed = 0;
+  names.forEach((name, i) => {
+    const len = distance(coords[i], coords[i + 1]);
+    if (name) total.set(name, (total.get(name) ?? 0) + len); else unnamed += len;
+  });
+  return { list: [...total].filter(([, m]) => m >= 40).map(([name, meters]) => ({ name, meters })), unnamed };
+}
+
 const lengthOf = (coords) => coords.reduce((s, c, i) => s + (i ? distance(coords[i - 1], c) : 0), 0);
 
 // Server FOSSGIS meminta maksimal 1 permintaan per detik.
@@ -75,14 +102,15 @@ async function osrm(points, profile, signal) {
   signal?.throwIfAborted();
   lastCall = Date.now();
   const path = points.map((p) => p.map((n) => n.toFixed(5)).join(',')).join(';');
-  const url = `https://routing.openstreetmap.de/routed-${profile}/route/v1/${profile}/${path}?overview=full&geometries=geojson&steps=false`;
+  const url = `https://routing.openstreetmap.de/routed-${profile}/route/v1/${profile}/${path}?overview=false&geometries=geojson&steps=true`;
   const timeout = AbortSignal.timeout(20000);
   const res = await fetch(url, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, timeout]) : timeout });
   if (!res.ok) throw new Error(`Layanan rute menjawab ${res.status}`);
   const data = await res.json();
   if (data.code !== 'Ok') throw new Error('Tidak ada jalan yang bisa disambung dari titik ini');
-  const coords = trimSpurs(data.routes[0].geometry.coordinates);
-  return { coords, meters: lengthOf(coords) };
+  const steps = data.routes[0].legs.flatMap((l) => l.steps).map((x) => ({ name: x.name, coords: x.geometry.coordinates }));
+  const line = joinSteps(steps);
+  return { ...line, meters: lengthOf(line.coords) };
 }
 
 // shape(panjang) mengembalikan titik-titik yang harus dilewati.
