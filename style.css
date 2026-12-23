@@ -291,6 +291,18 @@ html:has(.scene[open]) { overflow: hidden; }
 .scene-note { font-size: .765rem; line-height: 1.35; color: var(--label-2); }
 .scene-body .maplibregl-ctrl-top-left { top: calc(96px + env(safe-area-inset-top)); left: 4px; }
 
+/* Isi jalur sebuah rute */
+.away { display: block; margin-top: 4px; font-size: .882rem; font-weight: 400; color: var(--label-2); }
+.why { margin-top: 4px; }
+.mix-bar { display: flex; gap: 2px; height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; }
+.mix-bar i { flex: 0 1 0; min-width: 3px; }
+.mix-list { margin-top: 10px; }
+.mix-list li { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: .882rem; }
+.mix-list i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.mix-list span { flex: 1; min-width: 0; }
+.mix-list b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.mix-jalur { background: #2fa37f; } .mix-lingkungan { background: #3f8fd2; } .mix-sedang { background: #8a7be0; } .mix-lain { background: #a08c6a; } .mix-besar { background: #d9a21b; } .mix-gang { background: #d4574e; }
+
 /* Peta 3D di dalam kartu: peta datar tetap terlihat sampai yang 3D siap. */
 .map-box > .scene-body { position: absolute; inset: 0; z-index: 3; }
 .map-box.live .open-3d { visibility: hidden; }

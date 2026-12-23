@@ -16,7 +16,7 @@ Tes logika: `npm test`
 - `sw.js`: membuka app saat offline. Peta dan rute tetap butuh internet.
 
 Di iPhone, lokasi GPS dan mode offline butuh alamat HTTPS.
-Open-Meteo gratis untuk nonkomersial. Server rute FOSSGIS dibatasi 1 permintaan per detik dan bukan untuk trafik besar.
+Open-Meteo gratis untuk nonkomersial. Rute dihitung di perangkat dari ubin jalan OpenFreeMap (`js/tiles.js`, `js/planner.js`), jadi tidak bergantung pada server rute.
 
 ## Memperbarui daftar tempat
 

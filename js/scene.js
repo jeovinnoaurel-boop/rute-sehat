@@ -210,11 +210,19 @@ function start({ title, sub, place, route, hour, inside }) {
     if (shade.collect(c)) soon();
   }
 
+  // Di rute putaran, kemajuan lebih mudah dibaca sebagai putaran ke berapa.
+  function lapAt(m) {
+    const { count, meters: lap } = route.laps ?? {};
+    if (!(count > 1)) return '';
+    const lead = Math.max(0, (path.total - count * lap) / 2);
+    return `Putaran ${clamp(Math.floor((m - lead) / lap) + 1, 1, count)} dari ${count}`;
+  }
+
   function show(m) {
     const here = path.spot(m);
     me.setLngLat(here.c);
     $('scene-title').textContent = `${num(m / 1000, 2)} km`;
-    $('scene-sub').textContent = [here.name || 'Jalan tanpa nama di peta', here.height !== null && `${num(here.height)} m, ${here.slope}`].filter(Boolean).join(' · ');
+    $('scene-sub').textContent = [lapAt(m), here.name || 'Jalan tanpa nama di peta', here.height !== null && `${num(here.height)} m, ${here.slope}`].filter(Boolean).join(' · ');
     $('scene-range').value = Math.round((m / path.total) * 1000);
     $('scene-range').setAttribute('aria-valuetext', `${$('scene-title').textContent}, ${$('scene-sub').textContent}`);
     $('scene-mark').setAttribute('x1', (m / path.total) * 300);

@@ -57,7 +57,7 @@ void main() {
       c = mix(c, mix(low, vec3(1.), .16), smoothstep(.42, .75, n) * cloud * .7 * (1. - smoothstep(.35, .8, up)));
     }
     float a = k.x + move * .00016;
-    float one = .034 + .013 * sin(a * 9. + .6) + .006 * sin(a * 21.), two = .018 + .007 * sin(a * 15. + 2.) + .006 * sin(a * 37.);
+    float one = .026 + .010 * sin(a * 9. + .6) + .006 * sin(a * 21.), two = .014 + .005 * sin(a * 15. + 2.) + .006 * sin(a * 37.);
     c = mix(c, mix(low, land, .38), 1. - smoothstep(one - .0012, one + .0012, d.y));
     c = mix(c, mix(low, land, .66), 1. - smoothstep(two - .0012, two + .0012, d.y));
   } else {
@@ -305,7 +305,7 @@ export function createPerson(canvas, stage) {
     gl.uniform2f(g.size, w, h);
     // Bulan atau matahari di samping kepala, tidak pernah di belakang teks.
     const room = stage.clientWidth;
-    gl.uniform2f(g.orb, ((px + room * 0.31) / cw) * 2 - 1, 1 - ((stage.getBoundingClientRect().top - canvas.getBoundingClientRect().top + Math.min(30, scale * 4.2) + 8) / ch) * 2);
+    gl.uniform2f(g.orb, ((px + room * 0.31) / cw) * 2 - 1, 1 - ((stage.getBoundingClientRect().top - canvas.getBoundingClientRect().top + Math.min(30, scale * 4.2)) / ch) * 2);
     gl.uniform1f(g.radius, Math.min(30, scale * 4.2) * ratio);
     gl.uniform3fv(g.disc, day > 0.5 ? mid([1, 0.95, 0.78], [1, 0.78, 0.5], low) : [0.95, 0.94, 0.88]);
     gl.uniform3fv(g.cx, cam.x);

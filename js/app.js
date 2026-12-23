@@ -1,6 +1,6 @@
 import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
 import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
-import { along, distance, loopPoints, viaPoints, makeLoop, routeCost, climbOf, streetsOf, toGpx } from './route.js';
+import { along, distance, climbOf, streetsOf, toGpx } from './route.js';
 import { landAt, skyAt } from './sky.js';
 import { createFigure, svg } from './figure.js';
 import { createPerson } from './person.js';
@@ -892,9 +892,25 @@ function shapeOf(coords) {
 const short = (name) => name.replace(/^Jalan /, 'Jl. ').replace(/^Gang /, 'Gg. ');
 
 function titleOf(r) {
+  if (r.laps) return r.laps.count > 1 || r.title ? `Putar ${r.title.replace(/^Putaran /, '')}` : 'Satu putaran';
   if (r.via) return `Lewat ${r.via}`;
   const main = [...r.streets.list].sort((a, b) => b.meters - a.meters).slice(0, 2).map((s) => short(s.name));
-  return main.length ? main.join(' dan ') : 'Jalan lingkungan';
+  const text = main.length ? main.join(' dan ') : 'Jalan lingkungan';
+  return r.back ? `Bolak-balik ${text}` : text;
+}
+
+// Isi jalurnya, supaya jelas kenapa rute ini dipilih.
+const KINDS = [['jalur', 'Jalur pejalan kaki, sepeda, atau lintasan'], ['lingkungan', 'Jalan lingkungan'], ['sedang', 'Jalan penghubung'], ['lain', 'Jalan akses atau tanah'], ['besar', 'Jalan besar'], ['gang', 'Gang']];
+function mixBar(r) {
+  const parts = KINDS.map(([k, label]) => [k, label, r.mix[k] ?? 0]).filter(([, , v]) => v >= 0.01);
+  const bar = el('div', { className: 'mix-bar' }, ...parts.map(([k, , v]) => { const i = el('i', { className: `mix-${k}` }); i.style.flexGrow = v; return i; }));
+  bar.setAttribute('aria-hidden', 'true');
+  const list = el('ul', { className: 'mix-list' }, ...parts.map(([k, label, v]) => el('li', {}, el('i', { className: `mix-${k}` }), el('span', { textContent: label }), el('b', { textContent: `${num(v * 100)}%` }))));
+  const why = [r.green >= 0.4 && `${num(r.green * 100)}% di dekat taman atau air`, !(r.mix.gang >= 0.01) && !(r.mix.besar >= 0.01) && 'tanpa gang dan jalan besar', r.turns < 3 && 'jarang belok'].filter(Boolean);
+  const box = el('div', {}, el('h3', { textContent: 'Kenapa rute ini' }));
+  if (why.length) box.append(el('p', { className: 'why', textContent: `${cap(why.join(', '))}.` }));
+  box.append(bar, list);
+  return box;
 }
 
 function streetList(r) {
@@ -916,6 +932,7 @@ function streetList(r) {
 function climbChart(r) {
   const e = r.elevation;
   const low = Math.min(...e);
+  if (Math.max(...e) - low < 10) return el('div', {}, el('h3', { textContent: 'Hampir rata' }), el('p', { className: 'why', textContent: `Ketinggiannya ${num(low)} sampai ${num(Math.max(...e))} m.` }));
   const range = Math.max(30, Math.max(...e) - low);
   const d = e.map((v, i) => `L${((i / (e.length - 1)) * 300).toFixed(1)} ${(58 - ((v - low) / range) * 50).toFixed(1)}`).join('');
   return el('div', {}, el('h3', { textContent: `Ketinggian ${num(low)} sampai ${num(Math.max(...e))} m` }), svg('svg', { class: 'climb', viewBox: '0 0 300 64', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('path', { d: `M0 64${d}L300 64Z` })));
@@ -941,7 +958,7 @@ function loadPhotos(r) {
   r.photoJob ??= (async () => {
     // Foto tempat populer yang dilewati sudah diperiksa manual, jadi didahulukan.
     const own = everySpot.filter((s) => s.photo && r.coords.some((c) => distance(c, [s.lon, s.lat]) < 250)).map((s) => ({ ...s.photo, caption: s.name }));
-    const extra = await photosAlong(r.coords, r.streets.list.map((s) => s.name), AbortSignal.timeout(15000)).catch(() => []);
+    const extra = await photosAlong(r.coords, r.streets.list.map((s) => s.name).filter((n) => /^(Jalan|Gang|Jl)/.test(n) && n !== 'Jalan setapak'), AbortSignal.timeout(15000)).catch(() => []);
     r.photos = [...own, ...extra.filter((p) => !own.some((o) => o.page === p.page))].slice(0, 5);
   })();
   return r.photoJob;
@@ -975,8 +992,9 @@ function renderRoutes() {
     const on = i === state.route;
     const fact = (value, label) => el('span', {}, el('b', { textContent: value }), ` ${label}`);
     const facts = el('span', { className: 'facts' }, fact(num(r.meters / 1000, 1), 'km'), fact(num((r.meters / 1000 / kmh) * 60), 'menit'));
-    if (known(r.climb)) facts.append(fact(num(r.climb), 'm naik'));
-    const head = el('button', { type: 'button', className: 'route-head' }, shapeOf(r.coords), el('span', {}, el('strong', { textContent: titleOf(r) }), facts));
+    if (r.laps?.count > 1) facts.append(fact(`${r.laps.count} ×`, `${num(r.laps.meters)} m`));
+    if (known(r.climb) && !r.laps) facts.append(fact(num(r.climb), 'm naik'));
+    const head = el('button', { type: 'button', className: 'route-head' }, shapeOf(r.coords), el('span', {}, el('strong', { textContent: titleOf(r) }), facts, ...(r.away ? [el('span', { className: 'away', textContent: `Mulai di sana, ${num(r.away / 1000, 1)} km dari titikmu` })] : [])));
     head.setAttribute('aria-pressed', on);
     head.addEventListener('click', () => {
       if (on) return;
@@ -996,9 +1014,13 @@ function renderRoutes() {
       play.addEventListener('click', () => playRoute(r));
       const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX' });
       gpx.addEventListener('click', () => saveGpx(r));
-      const body = el('div', { className: 'route-body' }, el('div', { className: 'actions' }, play, gpx), streetList(r), photoStrip(r));
+      // Untuk tempat yang harus didatangi dulu, arah ke sana lebih berguna daripada berkas GPX.
+      const way = r.away && link(`https://www.google.com/maps/dir/?api=1&destination=${r.coords[0][1]},${r.coords[0][0]}`, 'Petunjuk arah');
+      if (way) way.className = 'secondary';
+      const second = way || gpx;
+      const body = el('div', { className: 'route-body' }, el('div', { className: 'actions' }, play, second), mixBar(r), streetList(r), photoStrip(r));
       if (r.elevation) body.append(climbChart(r));
-      body.append(el('p', { className: 'note', textContent: `Waktu dihitung dengan kecepatan ${kmh} km/jam. ${num(r.repeat * 100)}% jarak melewati jalan yang sama dua kali.` }));
+      body.append(el('p', { className: 'note', textContent: `Waktu dihitung dengan kecepatan ${kmh} km/jam.${r.repeat >= 0.01 ? ` ${num(r.repeat * 100)}% jarak melewati jalan yang sama dua kali.` : ''}` }));
       li.append(body);
     }
     return li;
@@ -1034,42 +1056,55 @@ async function addClimb(r) {
   r.climb = climbOf(elevation);
 }
 
+let worker = null;
+let askId = 0;
+function plan(ask, signal) {
+  worker ??= new Worker(new URL('./planner-worker.js', import.meta.url), { type: 'module' });
+  const id = ++askId;
+  return new Promise((done, fail) => {
+    const stop = () => { worker?.removeEventListener('message', hear); worker?.removeEventListener('error', broken); };
+    const hear = ({ data }) => { if (data.id !== id) return; stop(); if (data.plan) done(data.plan); else fail(new Error(data.error)); };
+    const broken = () => { stop(); worker?.terminate(); worker = null; fail(new Error('Perhitungan rute terhenti')); };
+    worker.addEventListener('message', hear);
+    worker.addEventListener('error', broken);
+    signal.addEventListener('abort', () => { stop(); fail(signal.reason); }, { once: true });
+    worker.postMessage({ id, ask });
+  });
+}
+
+// Putaran yang sudah ditampilkan tidak didahulukan lagi saat orang meminta rute lain.
+let offered = { key: '', names: [] };
 async function findRoutes() {
   clearRoutes();
   const job = routeJob = new AbortController();
-  const { profile } = ACTIVITIES[state.activity];
-  const start = [state.place.lon, state.place.lat];
+  const { profile, verb } = ACTIVITIES[state.activity];
   const target = state.km * 1000;
-  const turn = Math.random() * 120;
-  // Tempat populer yang masih terjangkau bolak-balik dengan jarak ini.
-  const via = state.spots.find((s) => (s.popular || s.score >= 55) && !atSpot(s) && s.meters * 2 * 1.3 < target);
-  const found = [];
-  let failure = null;
+  const key = [state.place.lat, state.place.lon, state.activity, state.km].join();
+  if (offered.key !== key) offered = { key, names: [] };
   setBusy(true);
-  for (let i = 0; i < 3; i++) {
-    $('route-status').textContent = `Mencari rute ${i + 1} dari 3.`;
-    try {
-      const throughSpot = i === 0 && via;
-      const shape = throughSpot ? (len) => viaPoints(start, [via.lon, via.lat], len) : (len) => loopPoints(start, turn + i * 120, len);
-      const r = await makeLoop(shape, target, profile, job.signal);
-      r.streets = streetsOf(r);
-      if (throughSpot) r.via = via.name;
-      if (job.signal.aborted) return;
-      await addClimb(r).catch(() => {});
-      if (job.signal.aborted) return;
-      found.push(r);
-    } catch (err) {
-      if (job.signal.aborted) return;
-      failure = err;
-    }
+  $('route-status').textContent = `Membaca peta dan menilai jalur untuk ${verb} ${state.km} km.`;
+  let found = null;
+  let failure = null;
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    const spots = state.spots.map(({ name, lat, lon, score, meters, kind }) => ({ name, lat, lon, score, meters, kind }));
+    found = await plan({ start: [state.place.lon, state.place.lat], target, foot: profile === 'foot', spots, seen: offered.names, turn: Math.random() * 360 }, job.signal);
+  } catch (err) {
+    failure = err;
   }
-  const good = found.filter((r) => r.error < 0.35).sort((a, b) => routeCost(a) - routeCost(b));
+  if (job.signal.aborted) return;
+  const routes = found?.routes ?? [];
+  for (const r of routes) r.streets = streetsOf(r);
+  await Promise.all(routes.map((r) => addClimb(r).catch(() => {})));
+  if (job.signal.aborted) return;
   setBusy(false);
-  $('make').textContent = good.length ? 'Cari rute lain' : 'Cari rute';
-  if (good.length) $('route-status').textContent = `${good.length} rute ditemukan. Urutannya menimbang jarak, jalan yang berulang, dan tempat lari populer.`;
-  else if (found.length) $('route-status').textContent = `Tidak ada putaran yang mendekati ${state.km} km dari titik ini. Geser titik awal atau ganti jarak.`;
-  else $('route-status').textContent = `${/^(Layanan|Tidak ada)/.test(failure?.message) ? failure.message : 'Layanan rute tidak bisa dihubungi'}. Coba lagi atau geser titik awal.`;
-  state.routes = good;
+  offered.names.push(...routes.map((r) => r.title).filter(Boolean));
+  $('make').textContent = routes.length ? 'Cari rute lain' : 'Cari rute';
+  if (routes.length && found.poor) $('route-status').textContent = `Jalan di sekitar titik ini kurang cocok untuk ${verb}. Ini yang paling mendingan. Coba juga mulai dari taman atau lapangan di tab Tempat.`;
+  else if (routes.length) $('route-status').textContent = `${routes.length} pilihan, dari yang paling enak untuk ${verb}. Jalur pejalan kaki dan taman didahulukan, gang dan jalan besar dihindari.`;
+  else if (found) $('route-status').textContent = `Tidak ada jalur yang layak sepanjang ${state.km} km dari titik ini. Ganti jarak, atau mulai dari taman di tab Tempat.`;
+  else $('route-status').textContent = `${/^Tidak ada/.test(failure?.message) ? failure.message : 'Data jalan tidak bisa dimuat'}. Coba lagi atau geser titik awal.`;
+  state.routes = routes;
   $('routes').classList.remove('still');
   renderRoutes();
 }

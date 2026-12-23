@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import { PHOTOS } from '../js/spot-photos.js';
 import { pickAlong } from '../js/photos.js';
 import { unpack, nearest, around, pickSpots, searchSpots, lapsFor, hoursText, TYPES } from '../js/spots.js';
-import { viaPoints, distance } from '../js/route.js';
 
 const SPOTS = unpack(JSON.parse(readFileSync(new URL('../data/spots.json', import.meta.url), 'utf8')));
 const BANDUNG = { lat: -6.9175, lon: 107.6191 };
@@ -58,13 +57,6 @@ test('jam buka terbaca dalam bahasa Indonesia', () => {
   assert.equal(hoursText('24/7'), '24 jam');
   assert.equal(hoursText('Mo-Su 06:00-18:00'), 'Setiap hari 06.00 sampai 18.00');
   assert.equal(hoursText('Mo-Fr 06:00-10:00,15:00-18:00; Sa off'), 'Senin sampai Jumat 06.00 sampai 10.00, 15.00 sampai 18.00; Sabtu tutup');
-});
-test('putaran lewat tempat memuat tempat itu dan kelilingnya sesuai', () => {
-  const [a, b] = [[107.61, -6.92], [107.62, -6.91]];
-  const p = viaPoints(a, b, 5000);
-  assert.deepEqual(p[2], b);
-  const len = p.slice(1).reduce((s, q, i) => s + distance(p[i], q), 0);
-  assert.ok(Math.abs(len - 5000) < 20, String(len));
 });
 test('setiap foto tempat punya kredit lengkap dan cocok dengan daftar', () => {
   for (const [name, p] of Object.entries(PHOTOS)) {
