@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { scoreHour, mergeHours, localNow, hoursFor, bestHour, planDay } from '../js/score.js';
-import { streetsOf, distance, climbOf, repeatLap, stepsFor } from '../js/route.js';
+import { streetsOf, distance, climbOf, repeatLap, stepsFor, cutBack } from '../js/route.js';
 
 const ideal = { feels: 24, pm25: 8, rainProb: 0, rainMm: 0, uv: 1, wind: 5, isDay: true };
 
@@ -104,4 +104,17 @@ test('putaran diulang: garis tersambung, jarak dan nama ruas sesuai', () => {
   assert.equal(r.coords.length, r.names.length + 1);
   assert.equal(r.coords.length, 10);
   assert.deepEqual([r.meters, r.laps.count, r.laps.meters, lap.coords.length], [900, 3, 300, 4]);
+});
+
+test('jalan bolak-balik dipotong sesuai jarak, yang pendek dibiarkan', () => {
+  const go = Array.from({ length: 41 }, (_, i) => [106.8 + i * 0.0005, -6.2]);
+  const coords = [...go, ...go.slice(0, -1).reverse()];
+  const lap = { back: true, coords, names: coords.slice(1).map(() => 'Jalan A'), meters: 2 * distance(go[0], go.at(-1)) };
+  const cut = cutBack(lap, 2000, [106.81, -6.2]);
+  const long = cut.coords.reduce((s, c, i) => s + (i ? distance(cut.coords[i - 1], c) : 0), 0);
+  assert.ok(Math.abs(long - 2000) < 2 && Math.abs(cut.meters - 2000) < 2, String(long));
+  assert.equal(cut.coords.length, cut.names.length + 1);
+  assert.deepEqual(cut.coords[0], cut.coords.at(-1));
+  assert.ok(cut.coords.some((c) => distance(c, [106.81, -6.2]) < 60));
+  assert.equal(cutBack(lap, 5000, [106.81, -6.2]), lap);
 });

@@ -407,10 +407,10 @@ function trim(steps) {
 
 /* ---------- Putaran di satu tempat ---------- */
 
-// Putaran termurah yang benar-benar mengelilingi titik c, dicari dari tiap ruas yang memotong garis ke timur.
-function ringsAround(g, c, reachM, maxLap) {
+// Ganjil kalau ruasnya memotong garis dari c ke timur. Putaran yang mengelilingi c memotongnya ganjil kali.
+function crossings(g, c) {
   const odds = new Map();
-  const odd = (e) => {
+  return (e) => {
     if (odds.has(e.id)) return odds.get(e.id);
     let n = 0;
     for (let i = 1; i < e.line.length; i++) {
@@ -420,31 +420,228 @@ function ringsAround(g, c, reachM, maxLap) {
     odds.set(e.id, n);
     return n;
   };
+}
+
+// Putaran termurah lewat ruas e yang benar-benar mengelilingi pusatnya.
+function around(g, e, odd, limit, weigh = null) {
+  const [from, to] = e.one === -1 ? [e.a, e.b] : [e.b, e.a];
+  if (from === to) return [[e.id, from]];
+  const steps = search(g, from, { goal: to, limit, odd, skip: e.id, weigh }).path(to);
+  return steps && [[e.id, to], ...steps];
+}
+
+function ringsAround(g, c, reachM, maxLap) {
+  const odd = crossings(g, c);
   const gates = g.edges.filter((e) => {
     if (e.value > 1.3 || e.kind === 'gang') return false;
     // Jarak diukur dari seluruh garisnya: putaran bisa saja hanya punya satu simpang, di sisi mana pun.
     return e.line.some((n) => gap(g.at[n], c) < reachM) && odd(e);
   }).sort((a, b) => a.value - b.value || gap(g.at[a.a], c) - gap(g.at[b.a], c)).slice(0, 14);
-  const rings = [];
-  for (const e of gates) {
-    const [from, to] = e.one === -1 ? [e.a, e.b] : [e.b, e.a];
-    if (from === to) { rings.push([[e.id, from]]); continue; }
-    const steps = search(g, from, { goal: to, limit: maxLap * 1.3, odd, skip: e.id }).path(to);
-    if (steps) rings.push([[e.id, to], ...steps]);
+  return gates.map((e) => around(g, e, odd, maxLap * 1.3)).filter(Boolean);
+}
+
+/* ---------- Trek yang mengikuti bentuk tempatnya ---------- */
+
+const TRACKY = /stadion|lintasan|lapangan|gelanggang|olahraga/;
+const STREET = /car free day|boulevard/;
+const SHORE = /pantai|sungai|jalur/;
+const lengthOf = (ring) => ring.reduce((s, p, i) => s + gap(ring[(i + 1) % ring.length], p), 0);
+const lineOf = (g, steps) => steps.flatMap(([id, from]) => (g.edges[id].a === from ? g.edges[id].line : [...g.edges[id].line].reverse()).slice(1)).map((n) => g.at[n]);
+
+// Bidang tempatnya. Taman yang terpotong batas ubin disatukan lagi dari potongannya.
+function shapeFrom(g, first, more = []) {
+  const parts = [first, ...more];
+  if (!first.whole && !more.length) for (const a of g.areas) if (a !== first && a.kind === first.kind && !a.whole && a.ring.some((p) => inside(p, first.ring))) parts.push(a);
+  const holds = (p) => parts.some((a) => p[0] >= a.box[0] && p[0] <= a.box[2] && p[1] >= a.box[1] && p[1] <= a.box[3] && inside(p, a.ring));
+  const rim = [];
+  for (const a of parts) {
+    a.ring.forEach((q, i) => {
+      const b = a.ring[(i + 1) % a.ring.length];
+      const m = [(q[0] + b[0]) / 2, (q[1] + b[1]) / 2];
+      if (gap(q, b) && !parts.some((o) => o !== a && inside(m, o.ring))) rim.push([q, b]);
+    });
   }
-  return rings;
+  const box = parts.reduce((b, a) => [Math.min(b[0], a.box[0]), Math.min(b[1], a.box[1]), Math.max(b[2], a.box[2]), Math.max(b[3], a.box[3])], [Infinity, Infinity, -Infinity, -Infinity]);
+  const shape = { kind: first.kind, parts, holds, rim, box, around: rim.reduce((s, [q, b]) => s + gap(q, b), 0), edge: (p) => rim.reduce((m, [q, b]) => Math.min(m, nearLine(p, q, b)), Infinity) };
+  return Object.assign(shape, { grid: gridIn(shape.box, holds) });
+}
+
+// Titik-titik di dalam bidang, untuk membandingkan luas. Titik terdalamnya jadi pusat putaran.
+function gridIn(box, holds) {
+  const step = Math.max(4, Math.max(box[2] - box[0], box[3] - box[1]) / 26);
+  const points = [];
+  for (let x = box[0] + step / 2; x < box[2]; x += step) for (let y = box[1] + step / 2; y < box[3]; y += step) if (holds([x, y])) points.push([x, y]);
+  return { step, points };
+}
+const deepest = (shape) => shape.grid.points.reduce((a, p) => { const d = shape.edge(p); return d > a[1] ? [p, d] : a; }, [middle(shape.parts[0].ring), -1])[0];
+
+// Lingkaran seukuran tepi yang tercatat, untuk tempat yang bidangnya tidak ada di ubin.
+const disc = (at, around) => { const r = around / 6.6; return { kind: 'taman', guess: true, ring: Array.from({ length: 24 }, (_, i) => [at[0] + r * Math.cos(i * Math.PI / 12), at[1] + r * Math.sin(i * Math.PI / 12)]), whole: true }; };
+
+function shapeOf(g, at, loop) {
+  const near = g.areas.filter((a) => /air|taman|lapangan|lintasan/.test(a.kind) && a.area > 500 && a.area < 8e6 && (inside(at, a.ring) || a.ring.some((p, i) => nearLine(at, p, a.ring[(i + 1) % a.ring.length]) < 45)));
+  const shapes = near.map((a) => shapeFrom(g, a)).filter((s) => s.grid.points.length > 5);
+  if (loop) {
+    // Alun-alun yang dibelah jalan tercatat sebagai dua bidang yang bersebelahan.
+    if (near.length > 1) {
+      const side = near.filter((a) => a.kind !== 'air' && a.whole);
+      for (let i = 0; i < side.length; i++) for (let j = i + 1; j < side.length; j++) if (side[i].ring.filter((p) => side[j].ring.some((q, k) => nearLine(p, q, side[j].ring[(k + 1) % side[j].ring.length]) < 9)).length > 1) shapes.push(shapeFrom(g, side[i], [side[j]]));
+    }
+    // Panjang tepi yang tercatat memastikan bidangnya memang tempat ini, bukan taman di seberangnya.
+    const off = (s) => Math.abs(Math.log(s.around / loop)) + (s.holds(at) ? 0 : 0.2);
+    const best = shapes.sort((a, b) => off(a) - off(b))[0];
+    if (best && off(best) < 0.42) return best;
+    if (loop < 180) return null;
+    const ring = disc(at, loop);
+    return Object.assign(shapeFrom(g, { ...ring, box: boxOf(ring.ring) }), { guess: true });
+  }
+  return shapes.filter((s) => s.holds(at) && s.around > 200).sort((a, b) => a.around - b.around)[0] ?? null;
+}
+
+// Seberapa mirip luas di dalam putaran dengan luas bidangnya: 1 persis sama.
+function likeness(line, shape) {
+  const { step, points } = shape.grid;
+  const both = points.filter((p) => inside(p, line)).length * step * step;
+  return both / (areaOf(line) + points.length * step * step - both || 1);
+}
+
+// Putaran yang menempel di tepi bidang: ruas yang menjauh dari tepinya jadi mahal.
+function hug(g, shape, c) {
+  const reachM = 90;
+  const weigh = new Map();
+  const [x0, y0, x1, y1] = [shape.box[0] - reachM, shape.box[1] - reachM, shape.box[2] + reachM, shape.box[3] + reachM];
+  const within = [];
+  for (const e of g.edges) {
+    const pts = [e.line[0], e.line[e.line.length >> 1], e.line.at(-1)].map((n) => g.at[n]);
+    if (!pts.some((p) => p[0] > x0 && p[1] > y0 && p[0] < x1 && p[1] < y1)) { weigh.set(e.id, 40); continue; }
+    const d = pts.concat(pts.slice(1).map((p, i) => [(p[0] + pts[i][0]) / 2, (p[1] + pts[i][1]) / 2])).reduce((s, p) => s + Math.min(120, shape.edge(p)), 0) / (pts.length * 2 - 1);
+    const w = 1 + Math.max(0, d - 10) / 12;
+    weigh.set(e.id, w);
+    within.push([e, w]);
+  }
+  const odds = crossings(g, c);
+  const gates = within.filter(([e]) => e.kind !== 'gang' && e.value < 3 && odds(e)).sort((a, b) => a[0].value * a[1] - b[0].value * b[1]).slice(0, 5);
+  return gates.map(([e]) => around(g, e, odds, shape.around * 9, weigh)).filter(Boolean);
+}
+
+// Semua putaran layak di satu tempat, terbaik lebih dulu, masing-masing dengan sebutannya.
+export function lapsAt(g, at, { kind = '', loop = 0, maxLap = 6500 } = {}) {
+  const shape = shapeOf(g, at, loop);
+  const bodies = shape && !shape.guess ? g.areas.filter((a) => /air|lintasan|lapangan/.test(a.kind) && a.area > 1500 && a !== shape.parts[0] && shape.holds(middle(a.ring))).sort((a, b) => b.area - a.area).slice(0, 4).map((a) => shapeFrom(g, a)).filter((s) => s.grid.points.length > 5) : [];
+  const rings = [];
+  const add = (list) => rings.push(...list.map((ring) => ({ ring })));
+  if (shape) add(hug(g, shape, deepest(shape)));
+  for (const b of bodies) {
+    const c = deepest(b);
+    add(hug(g, b, c));
+    add(ringsAround(g, c, Math.sqrt(b.parts[0].area) + 60, maxLap));
+  }
+  add(ringsAround(g, shape ? deepest(shape) : at, shape ? Math.max(90, shape.around / 5) : kind === 'kampus' ? 700 : 180, maxLap));
+  const found = [];
+  const room = shape ? shape.grid.points.length * shape.grid.step ** 2 : 0;
+  for (const { ring } of rings) {
+    const m = measure(g, ring);
+    if (m.meters < 180 || m.meters > maxLap || m.repeat > 0.03 || (m.mix.gang ?? 0) > 0.12) continue;
+    const line = lineOf(g, ring);
+    const size = areaOf(line);
+    const round = (4 * Math.PI * size) / m.meters ** 2;
+    const fit = shape ? likeness(line, shape) : 0;
+    // Putarannya harus di tempat ini, bukan di blok sebelahnya.
+    const home = shape ? line.filter((p) => shape.holds(p) || shape.edge(p) < 32).length / line.length : line.filter((p) => gap(p, at) < 260).length / line.length;
+    if ((home < 0.8 && fit < (shape?.guess ? 0.45 : 0.6)) || (!shape && !inside(at, line) && !line.some((p) => gap(p, at) < 60))) continue;
+    const wet = bodies.filter((b) => b.kind === 'air' && b.parts[0].area > room * 0.1).reduce((s, b) => Math.max(s, likeness(line, b)), 0);
+    const path = m.mix.jalur ?? 0;
+    // Lintasan lari: tercatat sebagai lintasan, atau jalur lonjong yang membungkus lapangan.
+    const marked = [...m.used.keys()].reduce((s, id) => s + (g.edges[id].name === LABEL.track ? g.edges[id].len : 0), 0) > m.meters * 0.5;
+    const pitch = bodies.concat(shape && !shape.guess ? shape : []).some((b) => /lapangan|lintasan/.test(b.kind) && likeness(line, b) > 0.5);
+    const oval = path > 0.93 && m.meters > 300 && m.meters < 620 && round > 0.7 && (marked || pitch);
+    // Orang berputar di luar tribun. Lintasan di dalamnya sering dikunci.
+    const outside = /stadion/.test(kind) && fit > 0.6 && !oval && (m.mix.besar ?? 0) < 0.4 ? 0.4 : 0;
+    const score = outside + Math.max(fit, wet * 0.8, oval && TRACKY.test(kind) ? 0.8 : 0) + path * 0.35 + Math.min(0.7, round) * 0.3 - (m.mix.besar ?? 0) * 0.45 - (m.mix.gang ?? 0) - Math.max(0, m.turns - 9) * 0.018 - Math.max(0, 300 - m.meters) / 600 - (shape?.guess ? 0 : (1 - home) * 0.5);
+    const inner = path > 0.9 && m.meters >= 300 && round > 0.25 && score > 0.5;
+    const campus = !shape && m.meters > 700 && round > 0.35 && inside(at, line) && path + (m.mix.lingkungan ?? 0) + (m.mix.lain ?? 0) > 0.85;
+    if (!(inner || campus || score >= 0.62) || (Math.max(fit, wet) < 0.3 && path < 0.8 && !campus) || round < 0.16) continue;
+    // Seberapa jauh pusatnya bergeser dari pusat tempatnya. Putaran yang membelah lapangan ketahuan di sini.
+    const shift = shape ? gap(middle(line), middle(shape.grid.points)) / Math.sqrt(room) : 0;
+    found.push({ ring, ...m, fit, round, score, line, shift, how: oval ? 'lintasan' : wet > 0.55 ? 'air' : fit > 0.5 ? (shape.kind === 'air' ? 'air' : 'tepi') : 'dalam' });
+  }
+  const kept = [];
+  for (const f of found.sort((a, b) => b.score - a.score)) {
+    const twin = kept.some((k) => { const box = boxOf([...k.line, ...f.line]); const grid = gridIn(box, (p) => inside(p, k.line)); return likeness(f.line, { grid }) > 0.72; });
+    // Pilihan tambahan harus sebanding dan jalurnya lain, bukan potongan dari putaran utamanya.
+    const share = Math.max(0, ...kept.map((k) => [...f.used.keys()].filter((id) => k.used.has(id)).reduce((s, id) => s + g.edges[id].len, 0) / f.meters));
+    if (!twin && (!kept.length || (share < 0.35 && (f.how === 'lintasan' || f.meters > kept[0].meters * (f.round > 0.6 ? 0.2 : 0.3))))) kept.push(f);
+    if (kept.length === 3) break;
+  }
+  return kept;
+}
+
+// Jalan atau jalur panjang yang dipakai bolak-balik: CFD, bulevar, tepi pantai, tepi sungai.
+// allow(p) membatasi jalurnya tetap di dalam tempat itu.
+export function stretchAt(g, at, { street = '', half = 2000, allow = null } = {}) {
+  const away = (e) => e.line.reduce((m, n, i) => (i ? Math.min(m, nearLine(at, g.at[e.line[i - 1]], g.at[n])) : m), Infinity);
+  let on;
+  let name = '';
+  if (street) {
+    const rank = { besar: 0, sedang: 30, lingkungan: 90 };
+    const close = g.edges.filter((e) => e.known && e.kind in rank && (street === true || e.name === street)).map((e) => [e, away(e)]).filter(([, d]) => d < (street === true ? 140 : 900)).sort((a, b) => a[1] + rank[a[0].kind] - b[1] - rank[b[0].kind])[0];
+    if (!close) return null;
+    name = close[0].name;
+    on = (e) => e.name === name;
+  } else on = (e) => e.kind === 'jalur' && e.name !== LABEL.track && e.value < 3;
+  const mine = g.edges.filter(on);
+  if (!mine.length) return null;
+  // Di sini yang penting tetap di jalan itu, bukan seberapa enak ruasnya. Sela tanpa nama boleh dilewati.
+  const weigh = new Map(g.edges.map((e) => [e.id, (on(e) ? 1 : street && !e.known && e.kind !== 'gang' && e.kind !== 'jalur' ? 2 : 7) / e.value]));
+  const nodes = [...new Set(mine.flatMap((e) => [e.a, e.b]))].filter((n) => !allow || allow(g.at[n]));
+  if (!nodes.length) return null;
+  const from = nodes.reduce((a, n) => (gap(g.at[n], at) < gap(g.at[a], at) ? n : a));
+  if (gap(g.at[from], at) > (street ? 900 : 260)) return null;
+  // Dua kali mencari titik terjauh memberi jalur terpanjang di antara ruas-ruas itu. Yang lurus didahulukan.
+  const far = (tree, limit, base) => {
+    let best = [null, 0];
+    for (const n of nodes) {
+      if (tree.best[n] === Infinity || tree.far[n] > limit || tree.best[n] > tree.far[n] * 1.6) continue;
+      const v = gap(g.at[n], g.at[base]) + tree.far[n] * 0.3;
+      if (v > best[1]) best = [n, v];
+    }
+    return best[0];
+  };
+  const a = far(search(g, from, { weigh }), half, from);
+  if (a === null) return null;
+  const back = search(g, a, { weigh });
+  const b = far(back, half * 2, a);
+  const go = b === null || b === a ? null : back.path(b);
+  if (!go) return null;
+  const m = measure(g, go);
+  const straight = gap(g.at[a], g.at[b]) / m.meters;
+  if (m.meters < 280 || straight < (street ? 0.4 : 0.5) || (!street && (m.mix.jalur ?? 0) < 0.75) || (m.mix.gang ?? 0) > 0.1) return null;
+  if (allow && lineOf(g, go).filter(allow).length < go.length * 0.75) return null;
+  const home = [...go].reverse().map(([id, n]) => [id, g.edges[id].a === n ? g.edges[id].b : g.edges[id].a]);
+  return { ...m, ring: [...go, ...home], meters: m.meters * 2, repeat: 0, back: true, how: 'bolak', street: name };
 }
 
 const WHAT = { air: 'Putaran kolam', taman: 'Putaran taman', lintasan: 'Lintasan lari', lapangan: 'Putaran lapangan' };
 
 // Semua putaran utuh di sekitar tempat olahraga, kolam, taman, dan lintasan.
-function ringsIn(g, tree, { spots, maxLap }) {
+function ringsIn(g, tree, { spots, maxLap, spotLap = maxLap }) {
   const places = spots.map((s) => ({ ...s, at: g.local([s.lon, s.lat]) }));
+  const enter = (ring) => ring.reduce((a, [, n]) => (tree.best[n] < tree.best[a] ? n : a), ring[0][1]);
   const centers = [
-    ...places.filter((s) => gap(s.at, [0, 0]) < 4000).map((s) => ({ c: s.at, size: 220, kind: 'taman' })),
     ...g.areas.filter((a) => /air|taman|lintasan|lapangan/.test(a.kind) && a.area > 1200 && a.area < 1.5e6).map((a) => ({ c: middle(a.ring), size: Math.sqrt(a.area), kind: a.kind, area: a })),
   ].sort((a, b) => gap(a.c, [0, 0]) - gap(b.c, [0, 0])).slice(0, 60);
   const found = [];
+  // Tempat yang dikenal memakai trek yang sama dengan halamannya.
+  const known = places.filter((s) => gap(s.at, [0, 0]) < 4000).sort((a, b) => gap(a.at, [0, 0]) - gap(b.at, [0, 0]) - ((a.score ?? 0) - (b.score ?? 0)) * 12).slice(0, 12);
+  for (const s of known) {
+    if (STREET.test(s.kind ?? '')) continue;
+    lapsAt(g, s.at, { kind: s.kind ?? '', loop: s.loop ?? 0, maxLap: Math.max(maxLap, spotLap) }).forEach((lap, i) => {
+      if (lap.quality > 1.25 || (lap.mix.besar ?? 0) > 0.45) return;
+      const { ring, line, score, fit, round, shift, ...m } = lap;
+      const door = enter(ring);
+      found.push({ ring, ...m, kind: s.kind, own: s, name: s.name, door, away: tree.far[door], reachable: tree.best[door] < Infinity, rank: m.quality - 0.4 + i * 0.1 + Math.max(0, (420 - m.meters) / 700) });
+    });
+  }
   for (const { c, size, kind, area } of centers) {
     for (const ring of ringsAround(g, c, size + 260, maxLap)) {
       const m = measure(g, ring);
@@ -455,7 +652,7 @@ function ringsIn(g, tree, { spots, maxLap }) {
       const own = places.filter((s) => { const d = gap(s.at, middle(line)); return d < 140 || inside(s.at, line) || line.some((p) => gap(p, s.at) < 110); }).sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
       const label = g.labels.filter((l) => inside(l.at, line) || line.some((p) => gap(p, l.at) < 90))[0];
       // Pintu masuk: titik putaran yang paling mudah dicapai dari titik awal.
-      const door = ring.reduce((a, [, n]) => (tree.best[n] < tree.best[a] ? n : a), ring[0][1]);
+      const door = enter(ring);
       found.push({ ring, ...m, kind, own, name: own?.name ?? label?.name ?? null, door, away: tree.far[door], reachable: tree.best[door] < Infinity, rank: m.quality + Math.max(0, (420 - m.meters) / 700) + (m.turns > 14 ? 0.1 : 0) - (own ? 0.12 : 0) });
     }
   }
@@ -469,8 +666,10 @@ function ringsIn(g, tree, { spots, maxLap }) {
 }
 
 export function circuits(g, start, tree, { target, spots, maxLap = Math.min(2600, target * 1.1) }) {
-  return ringsIn(g, tree, { spots, maxLap }).filter((f) => f.reachable).map((f) => {
-    const here = f.away * 2 <= Math.max(500, target * 0.3);
+  return ringsIn(g, tree, { spots, maxLap, spotLap: Math.min(6500, target * 1.15) }).filter((f) => f.reachable).map((f) => {
+    // Kalau titik awalnya sudah di dalam tempat itu, jalan sedikit ke jalur lingkarnya masih wajar.
+    const within = f.own && inside([0, 0], f.ring.map(([, n]) => g.at[n]));
+    const here = f.away * 2 <= Math.max(500, target * (within ? 0.4 : 0.3));
     if (!here && (!f.name || f.away > 5000)) return null;
     const lead = here ? tree.path(f.door) : [];
     const leadM = here ? f.away : 0;
@@ -482,7 +681,7 @@ export function circuits(g, start, tree, { target, spots, maxLap = Math.min(2600
     const steps = [...lead, ...Array.from({ length: n }, () => ring).flat(), ...home];
     const m = measure(g, steps);
     const error = Math.abs(m.meters - target) / target;
-    return { ...m, steps, error, repeat: 0, laps: { count: n, meters: f.meters }, title: f.name ?? WHAT[f.kind], spot: f.own ?? null, away: here ? 0 : f.away, plus: (here ? -0.12 : 0.28 + f.away / 12000) + n * 0.006 + Math.max(0, n - 8) * 0.012 };
+    return { ...m, steps, error, repeat: 0, laps: { count: n, meters: f.meters }, title: f.name ?? WHAT[f.kind] ?? 'Putaran', spot: f.own ?? null, away: here ? 0 : f.away, plus: (here ? -0.12 : 0.28 + f.away / 7000) + n * 0.006 + Math.max(0, n - 8) * 0.012 + (f.own || f.kind === 'lintasan' ? 0 : Math.max(0, n - 4) * 0.04) - Math.min(0.2, (f.own?.score ?? 0) / 300) };
   }).filter((r) => r && r.error < 0.3);
 }
 
@@ -562,24 +761,41 @@ export function finish(g, r) {
   return { ...rest, coords, names };
 }
 
-// Tiga rute terbaik untuk titik ini. poor berarti semua jalan di sekitarnya memang kurang cocok.
-// Trek sebuah tempat: satu putaran utuh kalau ada, kalau tidak jalur-jalur di dalamnya.
+const clean = (g, { ring, line, score, fit, round, shift, door, own, rank, away, reachable, ...rest }) => finish(g, { ...rest, steps: ring });
+
+// Trek sebuah tempat: putaran yang mengikuti bentuknya, atau jalan yang dipakai bolak-balik.
+// Lapangan terbuka tanpa jalur di peta memakai tepinya sendiri, ditandai sketch.
 export async function trackOf({ spot, foot = true, signal, tiles = null }) {
   const center = [spot.lon, spot.lat];
-  const g = buildGraph(tiles ?? await loadTiles(center, 1100, 14, signal), center, 14, foot);
-  if (!g.nodes.length) return { lap: null, paths: [], meters: 0 };
-  const near = g.nodes.reduce((a, n) => (gap(g.at[n], [0, 0]) < gap(g.at[a], [0, 0]) ? n : a));
-  const best = ringsIn(g, search(g, near), { spots: [spot], maxLap: 4000 }).find((f) => f.own && ((f.mix.jalur ?? 0) >= 0.35 || f.meters <= Math.max(700, (spot.loop ?? 0) * 1.4)));
-  if (best) {
-    const turnAt = best.ring.findIndex(([, from]) => from === best.door);
-    const { ring, own, rank, door, away, reachable, kind, name, ...rest } = best;
-    return { lap: finish(g, { ...rest, steps: [...ring.slice(turnAt), ...ring.slice(0, turnAt)] }), paths: [], meters: rest.meters };
+  const kind = spot.kind ?? '';
+  const g = buildGraph(tiles ?? await loadTiles(center, STREET.test(kind) || spot.street ? 2300 : Math.max(1100, Math.min(2300, (spot.loop ?? 0) * 0.28)), 14, signal), center, 14, foot);
+  if (!g.nodes.length) return { laps: [], lap: null, meters: 0 };
+  const line = STREET.test(kind) || (SHORE.test(kind) && !spot.loop);
+  const laps = line || spot.street ? [] : lapsAt(g, [0, 0], { kind, loop: spot.loop ?? 0 });
+  const shape = line ? null : shapeOf(g, [0, 0], spot.loop ?? 0);
+  if (!laps.length) {
+    const allow = line ? null : shape ? (p) => shape.holds(p) || shape.edge(p) < 40 : (p) => gap(p, [0, 0]) < 400;
+    const go = (STREET.test(kind) || spot.street ? null : stretchAt(g, [0, 0], { half: line ? 2000 : 900, allow })) ?? (line || spot.street ? stretchAt(g, [0, 0], { street: spot.street || true }) : null);
+    if (go) laps.push(go);
   }
-  const around = g.areas.filter((a) => /air|taman|lapangan|lintasan/.test(a.kind) && a.area < 1.5e6 && inside([0, 0], a.ring));
-  const paths = g.edges.filter((e) => e.kind === 'jalur' && e.line.some((n) => around.length ? around.some((a) => inside(g.at[n], a.ring)) : gap(g.at[n], [0, 0]) < 180));
-  return { lap: null, paths: paths.map((e) => e.line.map((n) => g.place(g.at[n]))), meters: paths.reduce((s, e) => s + e.len, 0) };
+  const done = laps.map((l) => clean(g, l));
+  // Lapangan terbuka dikelilingi di tepinya. Putaran yang hanya membelah lapangan kalah dari tepi itu.
+  const open = /lapangan|alun/.test(kind);
+  const round = shape ? (4 * Math.PI * areaOf(shape.parts[0].ring)) / shape.around ** 2 : 0;
+  let edge = shape && !shape.guess && shape.parts.length === 1 && shape.around > 180 && shape.around < 1500 && round > 0.3 && /lapangan|alun|taman/.test(kind) ? shape.parts[0].ring : null;
+  // Stadion dan gelanggang tanpa jalur: tepi lapangan lonjongnya yang dipakai.
+  if (!edge && TRACKY.test(kind)) edge = g.areas.filter((a) => /lapangan|lintasan/.test(a.kind) && a.whole && gap(middle(a.ring), [0, 0]) < 170 && lengthOf(a.ring) > 280 && lengthOf(a.ring) < 700).sort((a, b) => b.area - a.area)[0]?.ring ?? null;
+  if (edge && (!laps.length || (open && laps[0].how === 'dalam' && laps[0].shift > 0.12))) {
+    const ring = edge;
+    const coords = ring.map((p) => g.place(p));
+    if (coords[0].join() !== coords.at(-1).join()) coords.push(coords[0]);
+    const lap = { coords, names: coords.slice(1).map(() => ''), meters: lengthOf(ring), mix: {}, quality: 1, repeat: 0, green: 1, turns: 0, how: 'tepi', sketch: true };
+    done.unshift(lap);
+  }
+  return { laps: done, lap: done[0] ?? null, meters: done[0]?.meters ?? 0 };
 }
 
+// Tiga rute terbaik untuk titik ini. poor berarti semua jalan di sekitarnya memang kurang cocok.
 export async function planRoutes({ start, target, foot, spots = [], seen = [], turn = 0, signal, tiles = null, pause = () => new Promise((r) => setTimeout(r)), tell = () => {} }) {
   const z = foot ? 14 : 13;
   const radius = foot ? Math.max(1700, target / 3.2) : target / 3.2;

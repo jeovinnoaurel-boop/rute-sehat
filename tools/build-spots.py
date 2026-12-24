@@ -135,6 +135,8 @@ for t in [x for x in items if x['src'] == 'leisure-track']:
         h['track'] = True
         if lap: h['lap'] = min(h.get('lap') or lap, lap) if 350 <= lap <= 450 else h.get('lap') or lap
     else:
+        # Potongan lintasan tanpa nama yang tidak sampai satu putaran bukan tempat lari
+        if not t['name'] and metric(t['g']).length < 200: continue
         t['track'] = True; t['lap'] = lap; alone.append(t)
 
 for x in named:
@@ -190,7 +192,8 @@ for x in keep:
         for dy in (-1, 0, 1):
             for y in grid[cell[0] + dx, cell[1] + dy]:
                 if x['name'] and key(x['name']) == key(y['name']) and meters(x['c'], y['c']) < 900: dup = True
-                if not x['name'] and meters(x['c'], y['c']) < 60: dup = True
+                # Satu lapangan sering punya beberapa garis lintasan tanpa nama
+                if not x['name'] and meters(x['c'], y['c']) < 200: dup = True
     if dup: continue
     grid[cell].append(x); kept.append(x)
 print('tanpa duplikat', len(kept))
@@ -206,9 +209,10 @@ for line in open(f'{HERE}/populer.txt', encoding='utf-8'):
         continue
     f = line.split('|'); at = None
     if f[-1].startswith('='): at = [float(v) for v in f.pop()[1:].split(',')]
-    note = next((v[1:] for v in f if v.startswith('!')), '')
-    f = [v for v in f if not v.startswith('!')]
-    popular.append(dict(group=city, name=f[0], city=f[1], pat=re.compile('|'.join(f[2:-1]), re.I), kind=f[-1], at=at, note=note))
+    # !catatan, #way/123 untuk objek OSM yang pasti, ~Nama Jalan untuk tempat yang dipakai bolak-balik di satu jalan
+    note, osm, street = (next((v[1:] for v in f if v.startswith(c)), '') for c in '!#~')
+    f = [v for v in f if v[:1] not in ('!', '#', '~')]
+    popular.append(dict(group=city, name=f[0], city=f[1], pat=re.compile('|'.join(f[2:-1]), re.I), kind=f[-1], at=at, note=note, osm=osm, street=street))
 centers = {}
 for r in rows('cities'):
     g = shape(r[-1]); n = text(r[1])
@@ -222,9 +226,11 @@ for p in popular:
     if base is None: missing.append(p['name'] + ' (kota tak dikenal)'); continue
     lim = 700 if p['at'] else reach.get(p['city'], 12000)
     pool = [x for x in kept if x['name'] and p['pat'].search(x['name']) and meters(base, x['c']) < lim and not x.get('pop')]
-    x = max(pool, key=lambda x: x['score'], default=None)
+    sure = raw.get(OSM + p['osm']) if p['osm'] else None
+    if p['osm'] and not sure: missing.append(f"{p['name']} (objek {p['osm']} tidak ada)")
+    x = (sure if any(y is sure for y in kept) else None) if sure else max(pool, key=lambda x: x['score'], default=None)
     if x is None:
-        other = [x for x in everything if p['pat'].search(x['name']) and meters(base, x['c']) < lim and not BAD.search(x['name'])]
+        other = [sure] if sure else [x for x in everything if p['pat'].search(x['name']) and meters(base, x['c']) < lim and not BAD.search(x['name'])]
         if other:
             o = other[0]
             m = metric(o['g']); poly = o['g'].geom_type.endswith('Polygon')
@@ -232,8 +238,8 @@ for p in popular:
         elif p['at']: x = dict(id='', src='', g=base, c=base, t={}, area=0, loop=0, path=0)
         else: missing.append(f"{p['name']} ({p['city']})"); continue
         x['score'] = score(dict(x, kind=p['kind'])); kept.append(x)
-    x.update(pop=True, osm=x.get('name', ''), name=p['name'], kind=p['kind'], city=p['city'], pcity=p['group'] if p['group'] in articles else '', note=p['note'])
-    if p['at']: x['c'] = base
+    x.update(pop=True, osm=x.get('name', ''), name=p['name'], kind=p['kind'], city=p['city'], pcity=p['group'] if p['group'] in articles else '', note=p['note'], street=p['street'])
+    if p['at'] and not sure: x['c'] = base
     # Objek lain untuk tempat yang sama: ambil lintasannya, lalu buang
     for y in [y for y in kept if y is not x and not y.get('pop') and y['name'] and p['pat'].search(y['name']) and meters(y['c'], x['c']) < 300]:
         if y.get('track'): x['track'] = True; x['lap'] = x.get('lap') or y.get('lap')
@@ -255,7 +261,7 @@ out = []
 for x in kept:
     t = x['t']
     flag = (1 * bool(x.get('track')) | 2 * (t.get('lit') == 'yes') | 4 * near('toilets', x['g']) | 8 * near('water', x['g']) | 16 * near('parking', x['g']) | 32 * bool(x.get('pop')))
-    extra = {k: v for k, v in dict(h=t.get('opening_hours'), f={'yes': 1, 'no': 0}.get(t.get('fee')), w=t.get('wikidata'), s=t.get('surface'), a=x.get('pcity') or None, n=x.get('note') or None, l=round(x['lap']) if x.get('lap') else None).items() if v is not None}
+    extra = {k: v for k, v in dict(h=t.get('opening_hours'), f={'yes': 1, 'no': 0}.get(t.get('fee')), w=t.get('wikidata'), s=t.get('surface'), a=x.get('pcity') or None, n=x.get('note') or None, r=x.get('street') or None, l=round(x['lap']) if x.get('lap') else None).items() if v is not None}
     loop = round(x['loop'], -1) if x['kind'] not in ('pantai',) and x['loop'] <= 15000 else 0
     row = [x['name'], kinds.index(x['kind']), round(x['c'].y, 5), round(x['c'].x, 5), cities.index(x['city']), int(loop), int(round(x['path'], -1)), flag, min(100, round(x['score'])), x['id'].replace('node/', 'n').replace('way/', 'w').replace('relation/', 'r')]
     if extra: row.append(extra)

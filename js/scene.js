@@ -1,5 +1,6 @@
 // Layar peta 3D: medan, gedung, arah matahari, dan bayangan gedung per jam.
 import { along, distance } from './route.js';
+import { createSharpness } from './person.js';
 import { skyAt } from './sky.js';
 import { shadowPerMeter, sideOf, sunAt, zoneOf } from './sun.js';
 
@@ -153,7 +154,7 @@ function start({ title, sub, place, route, hour, inside }) {
       // Di dalam kartu, satu jari tetap menggulir halaman.
       cooperativeGestures: !!inside,
       locale: GESTURES,
-      pixelRatio: Math.min(2, devicePixelRatio || 1),
+      pixelRatio: Math.min(3, devicePixelRatio || 1),
       fadeDuration: 0,
       attributionControl: false,
       canvasContextAttributes: { antialias: true },
@@ -215,7 +216,7 @@ function start({ title, sub, place, route, hour, inside }) {
     const { count, meters: lap } = route.laps ?? {};
     if (!(count > 1)) return '';
     const lead = Math.max(0, (path.total - count * lap) / 2);
-    return `Putaran ${clamp(Math.floor((m - lead) / lap) + 1, 1, count)} dari ${count}`;
+    return `${route.back ? 'Bolak-balik ke-' : 'Putaran '}${clamp(Math.floor((m - lead) / lap) + 1, 1, count)} dari ${count}`;
   }
 
   function show(m) {
@@ -242,7 +243,21 @@ function start({ title, sub, place, route, hour, inside }) {
     map.jumpTo({ center: cam, zoom, pitch: map.getPitch() + (60 - map.getPitch()) * (1 - Math.exp(-dt / 600)), bearing: turn });
   }
 
+  // Peta digambar serapat layarnya, dan mengalah kalau perangkatnya tersendat.
+  const sharp = createSharpness();
+  let [slow, counted] = [0, -30];
+  function pace(gap) {
+    if (!(gap > 0 && gap < 160) || ++counted <= 0) return;
+    slow += gap;
+    if (counted < 45) return;
+    const before = sharp.value;
+    sharp.feed(slow / 45);
+    [slow, counted] = [0, -12];
+    if (sharp.value !== before) map.setPixelRatio(Math.min(3, devicePixelRatio || 1) * sharp.value);
+  }
+
   function tick(now) {
+    pace(now - last);
     const dt = Math.min(60, now - (last || now));
     last = now;
     if (path) {

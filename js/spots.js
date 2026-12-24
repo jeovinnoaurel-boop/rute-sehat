@@ -8,7 +8,7 @@ const FLAG = { track: 1, lit: 2, toilet: 4, water: 8, parking: 16, popular: 32 }
 export function unpack({ kinds, cities, articles, rows }) {
   return rows.map(([name, kind, lat, lon, city, loop, path, flag, score, id, x = {}]) => ({
     key: id || `${lat},${lon}`, id, name, kind: kinds[kind], lat, lon, city: cities[city], loop, path, score,
-    lap: x.l ?? 0, hours: x.h ?? '', fee: x.f, surface: x.s ?? '', wikidata: x.w ?? '', note: x.n ?? '',
+    lap: x.l ?? 0, hours: x.h ?? '', fee: x.f, surface: x.s ?? '', wikidata: x.w ?? '', note: x.n ?? '', street: x.r ?? '',
     articles: articles[x.a] ?? [],
     ...photosFor(id || `${lat},${lon}`),
     ...Object.fromEntries(Object.entries(FLAG).map(([k, bit]) => [k, Boolean(flag & bit)])),

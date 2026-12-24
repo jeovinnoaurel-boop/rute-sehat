@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRig, loadModel, move } from '../js/runner.js';
+import { createSharpness } from '../js/person.js';
 
 globalThis.fetch = async (url) => new Response(readFileSync(url));
 const model = await loadModel(new URL('../data/runner.bin.gz', import.meta.url));
@@ -59,4 +60,19 @@ test('di sepeda, tangan memegang setang dan kaki di pedal', () => {
       assert.ok(Math.abs(hand[0] - 4.4) < 0.8 && Math.abs(hand[1] - 22.2) < 0.8, `tangan lepas ${hand}`);
     }
   }
+});
+
+test('ketajaman: turun kalau menolong, kembali kalau layarnya memang dibatasi 30 gambar per detik', () => {
+  const run = (n, gap, s = createSharpness()) => { const all = []; for (let i = 0; i < n; i++) { s.feed(gap(s.value, i)); all.push(s.value); } return { s, all }; };
+  assert.ok(run(60, () => 16.7).all.every((v) => v === 1));
+  // Hemat daya: 33 ms berapa pun ketajamannya. Dicoba sebentar, lalu tajam lagi dan tidak dicoba ulang.
+  assert.ok(run(200, () => 33.3).all.slice(4).every((v) => v === 1));
+  // Perangkat lambat: waktunya mengikuti jumlah piksel, jadi berhenti di ketajaman yang lancar.
+  const weak = run(12, (v) => Math.max(16.7, 40 * v * v));
+  assert.ok(weak.s.value < 0.75 && weak.s.value >= 0.5, String(weak.s.value));
+  // Kalau bebannya hilang, ketajamannya pulih.
+  assert.equal(run(60, () => 16.7, weak.s).s.value, 1);
+  // Tidak bolak-balik terus: percobaan naik yang gagal makin jarang.
+  const edge = run(400, (v) => (v > 0.85 ? 30 : 16.7)).all;
+  assert.ok(edge.filter((v, i) => i && v !== edge[i - 1]).length < 16, String(edge.filter((v, i) => i && v !== edge[i - 1]).length));
 });

@@ -314,7 +314,7 @@ html:has(.scene[open]) { overflow: hidden; }
 .track-map { height: clamp(220px, 34vh, 320px); color: #000; font-family: var(--text); }
 .track-status { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--label-2); pointer-events: none; }
 .track-status[hidden] { display: none; }
-.track-body { display: grid; gap: 14px; margin-top: 14px; }
+.track-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 .track-body > p { padding: 0 16px; }
 .laps { display: flex; align-items: center; gap: 10px; padding: 0 0 0 16px; }
 .lap-text { flex: 1; min-width: 0; display: grid; }
@@ -444,8 +444,12 @@ figcaption a, .credit a, footer a { color: inherit; }
 .spot-row > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--label-2); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 #spot-more { margin-top: 12px; }
 #spot-name { min-width: 0; overflow-wrap: anywhere; }
-#spot-body { display: grid; gap: 14px; }
+#spot-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 #spot-body .photo-strip:empty { display: none; }
+.more-photos { margin: -4px 0 0; padding: 0 16px; font-size: .941rem; }
+.more-photos a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.photo-strip:empty + .more-photos { margin-top: -8px; }
+#track-pick .opt span { padding: 0 10px; }
 #spot-body .photo-strip h3 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 #spot-body .shots { margin-top: 0; }
 #spot-body .shots figure { flex-basis: min(86%, 420px); }

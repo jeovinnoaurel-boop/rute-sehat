@@ -76,6 +76,14 @@ def chain(p, pts, radii, k=0.5):
     return d
 
 
+def bend(pts, n=16):
+    """Titik-titik rapat di sepanjang lengkung halus yang melewati pts."""
+    from scipy.interpolate import CubicSpline
+    pts = np.array(pts, float)
+    at = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    return [tuple(q) for q in CubicSpline(at, pts)(np.linspace(0, at[-1], n))]
+
+
 def box(p, c, half, r):
     q = np.abs(p - np.asarray(c, float)) - (np.asarray(half, float) - r)
     return norm(np.maximum(q, 0)) + np.minimum(q.max(-1), 0) - r
@@ -144,7 +152,8 @@ def hair_cap(p):
     line = 31.2 + 8.7 * smooth(-3.2, 3.6, x) + 0.35 * np.sin(z * 2.1) * smooth(1, -5, x)
     ang = np.arctan2(z, -x - 1)
     d = d + 0.13 * np.cos(ang * 13) * smooth(41.5, 36, y) * smooth(2, -2, x)
-    return smax(d, line - y, 0.55)
+    # Berhenti di balik ikat kepala; di atasnya giliran jambul atau helm.
+    return smax(smax(d, line - y, 0.55), BAND(p) - 0.2, 0.2)
 
 
 TUFTS = [
@@ -168,14 +177,14 @@ def hair_tufts(p):
     d = None
     for pts, r in TUFTS:
         e = chain(p, pts, r, 0.9)
-        d = e if d is None else smin(d, e, 0.35)
-    top = np.maximum(ball(p, (0.0, 36.2, 0), (8.9, 8.7, 9.1)), 40.4 + 0.16 * (p[..., 0] - 4) - p[..., 1])
-    return smin(d, top, 0.6)
+        d = e if d is None else smin(d, e, 0.75)
+    top = smax(ball(p, (0.0, 36.2, 0), (9.05, 8.95, 9.2)), 39.5 + 0.16 * (p[..., 0] - 4) - p[..., 1], 0.3)
+    return smin(d, top, 0.8)
 
 
 def headband(p):
     shell = np.abs(ball(p, (0.05, 36.0, 0), (8.6, 8.1, 8.85)) - 0.28) - 0.42
-    return smax(shell, np.abs(BAND(p)) - 1.05, 0.3)
+    return smax(shell, np.abs(BAND(p)) - 1.08, 0.55)
 
 
 # ---------- badan ----------
@@ -214,23 +223,27 @@ def shirt_outer(p, grow=0.0):
     return d
 
 
-def shirt(p):
-    d = smax(shirt_outer(p), 12.9 - p[..., 1], 0.25)
+def shirt_torso(p):
+    d = smax(shirt_body(p), 12.9 - p[..., 1], 0.25)
     inner = np.maximum(torso(p, -0.55), p[..., 1] - 15.6)
-    for s in (1, -1):
-        q = side(p, s)
-        inner = np.minimum(inner, np.maximum(sleeve(q, -0.5), -(past_sleeve(q) + 1.1)))
     inner = np.minimum(inner, np.maximum(ball(p, (0, 26.4, 0), (2.05, 1.6, 2.2)), 25 - p[..., 1]))
     return smax(d, -inner, 0.2)
 
 
+# Lengan baju utuh sampai ke dalam bahu, supaya tidak sobek saat tangannya diayun atau diangkat.
+def shirt_sleeve(q):
+    d = smax(sleeve(q), past_sleeve(q), 0.25)
+    return smax(d, -np.maximum(sleeve(q, -0.5), -(past_sleeve(q) + 1.1)), 0.2)
+
+
 def trims(p):
     shell = np.abs(shirt_body(p) + 0.12) - 0.34
-    d = smax(shell, np.abs(p[..., 1] - 13.2) - 0.42, 0.22)
-    for s in (1, -1):
-        q = side(p, s)
-        d = np.minimum(d, smax(np.abs(sleeve(q) + 0.12) - 0.34, np.abs(past_sleeve(q) + 0.3) - 0.42, 0.22))
+    d = smax(shell, np.abs(p[..., 1] - 13.2) - 0.42, 0.3)
     return np.minimum(d, torus(p, (0.1, 25.75, 0), 2.35, 0.48, 1))
+
+
+def cuff(q):
+    return smax(np.abs(sleeve(q) + 0.12) - 0.34, np.abs(past_sleeve(q) + 0.3) - 0.42, 0.3)
 
 
 def shorts(p):
@@ -335,8 +348,8 @@ def helmet(p):
     d = smax(o, 38.6 + 0.10 * x - 0.6 * smooth(2, -8, x) - y, 0.5)
     d = smax(d, -ball(p, (-0.2, 36.4, 0), (8.9, 7.9, 8.6)), 0.3)
     for zc in (-4.6, 0, 4.6):
-        vent = chain(p, [(6.6, 44.2 - abs(zc) * 0.25, zc), (0, 47.0 - abs(zc) * 0.42, zc * 0.95), (-6.6, 45.2 - abs(zc) * 0.3, zc * 0.8)], [0.75, 0.95, 0.8], 0.4)
-        d = smax(d, -vent, 0.35)
+        vent = chain(p, bend([(6.4, 43.7 - abs(zc) * 0.25, zc), (0, 46.45 - abs(zc) * 0.42, zc * 0.95), (-6.4, 44.7 - abs(zc) * 0.3, zc * 0.8)], 9), [0.55, 0.8, 0.9, 0.95, 0.95, 0.95, 0.9, 0.8, 0.55], 0.1)
+        d = smax(d, -vent, 0.4)
     return d
 
 
@@ -344,7 +357,7 @@ def strap(p):
     d = None
     for s in (1, -1):
         q = side(p, s)
-        e = chain(q, [(1.6, 38.6, 8.6), (1.4, 34.2, 8.72), (2.0, 30.0, 6.9), (2.8, 27.6, 3.2), (3.0, 27.25, 0)], [0.3, 0.3, 0.3, 0.3, 0.3], 0.2)
+        e = chain(q, bend([(1.6, 38.6, 8.6), (1.4, 34.2, 8.72), (2.0, 30.0, 6.9), (2.8, 27.6, 3.2), (3.0, 27.25, 0)]), [0.3] * 16, 0.03)
         d = e if d is None else np.minimum(d, e)
     return d
 
@@ -518,21 +531,16 @@ def arm_weights(s):
 
 
 def shirt_weights(p):
-    y = p[:, 1]
-    down = smooth(20.5, 13.6, y) * 0.9
-    q = p * np.stack([np.ones(len(p)), np.ones(len(p)), np.where(p[:, 2] < 0, -1, 1)], -1)
-    t = (q - np.array(J['armR'])) @ ARM_DIR
-    # Yang ikut lengan hanya lengan bajunya, bukan sisi badan di bawah ketiak.
-    arm = smooth(-0.9, 1.9, t) * smooth(-0.5, 0.9, torso(p) - sleeve(q))
-    on = arm > down
-    b = np.where(on, np.where(p[:, 2] > 0, B['armR'], B['armL']), B['hips'])
-    return np.full(len(p), B['chest']), b, np.where(on, arm, down)
+    return np.full(len(p), B['chest']), np.full(len(p), B['hips']), smooth(20.5, 13.6, p[:, 1]) * 0.9
 
 
-def shirt_mark(p):
-    """Bagian baju dan celana yang bergaris; garisnya dilukis oleh perender."""
-    q = p * np.stack([np.ones(len(p)), np.ones(len(p)), np.where(p[:, 2] < 0, -1, 1)], -1)
-    return smooth(0.1, 0.9, sleeve(q) - torso(p)) * (p[:, 1] > 15)
+def sleeve_weights(s):
+    way = ARM_DIR * v3(1, 1, 1 if s == 'R' else -1)
+    return lambda p: (np.full(len(p), B['chest']), np.full(len(p), B['arm' + s]), smooth(-1.4, 1.2, (p - np.array(J['arm' + s])) @ way))
+
+
+# Bahan yang coraknya dilukis perender per piksel: baju, celana, rambut, daun.
+MARK = {'shirt': 1.0, 'shorts': 0.8, 'hair': 0.6, 'leaf': 0.4}
 
 
 def shorts_weights(p):
@@ -549,11 +557,13 @@ mirror = lambda f: (lambda p: f(side(p, -1)))
 keep = lambda f, s: (lambda p: np.maximum(f(p * v3(1, 1, s)), -p[..., 2] * s))
 
 GROUPS = {}
-ERROR = {'body': 0.024, 'free': 0.032, 'bike': 0.03, 'treeA': 0.07, 'treeB': 0.07, 'bush': 0.06}
+# Kerapatan kisi dan galat yang boleh hilang saat disederhanakan. Lebih kecil berarti lebih halus dan berkasnya lebih besar.
+FINE = {'body': 0.74, 'free': 0.66, 'bike': 0.8, 'treeA': 0.72, 'treeB': 0.72, 'bush': 0.72}
+ERROR = {'body': 0.013, 'free': 0.014, 'bike': 0.018, 'treeA': 0.04, 'treeB': 0.04, 'bush': 0.035}
 ALL = {'body': [], 'bike': []}
 
 
-def mesh(f, lo, hi, step):
+def mesh(f, lo, hi, step, look=None):
     lo, hi = np.array(lo, float), np.array(hi, float)
     n = np.ceil((hi - lo) / step).astype(int) + 1
     grid = np.stack(np.meshgrid(*[lo[i] + np.arange(n[i]) * step for i in range(3)], indexing='ij'), -1)
@@ -574,6 +584,12 @@ def mesh(f, lo, hi, step):
     t = t[(t[:, 0] != t[:, 1]) & (t[:, 1] != t[:, 2]) & (t[:, 0] != t[:, 2])]
     e = step * 0.25
     g = grad(v)
+    if look:
+        # Di dekat sambungan, arah permukaannya diambil dari bentuk gabungan yang halus.
+        near = smooth(1.3, 0.25, np.abs(look(v)))[:, None]
+        h = np.stack([(look(v + 0.1 * np.eye(3)[i]) - look(v - 0.1 * np.eye(3)[i])) / 0.2 for i in range(3)], -1)
+        same = smooth(-0.1, 0.5, (g * h).sum(-1))[:, None]
+        g = g * (1 - near * same) + h * near * same
     n = g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-6)
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
     face = np.cross(b - a, c - a)
@@ -643,13 +659,13 @@ def simplify(v, n, a, t, limit):
     return used, back.reshape(-1, 3)
 
 
-def part(group, f, lo, hi, step, color, weights, gloss=0.25, soft=0.0, tint=None, both=False, shade=None, mark=None):
+def part(group, f, lo, hi, step, color, weights, gloss=0.25, soft=0.0, tint=None, both=False, shade=None, mark=0, look=None, least=0.25):
     for s in ((1, -1) if both else (1,)):
-        v, n, t = mesh(f, lo, hi, step)
+        v, n, t = mesh(f, lo, hi, step * FINE[group], look)
         c = np.repeat(np.asarray(color, float)[None], len(v), 0)
         if tint:
             c = tint(v, c)
-        k = np.stack(weights(('R', 'L')[s < 0])(v) if both else weights(v), -1)
+        k = np.stack(weights('R')(v) if both else weights(v), -1)
         use, t = simplify(v, n, np.concatenate([c * 1.5, k[:, 2:]], 1), t, ERROR[group] ** 2)
         v, n, c = v[use], n[use], c[use]
         w = weights(('R', 'L')[s < 0]) if both else weights
@@ -657,7 +673,7 @@ def part(group, f, lo, hi, step, color, weights, gloss=0.25, soft=0.0, tint=None
             v, n = v * v3(1, 1, -1), n * v3(1, 1, -1)
             t = t[:, ::-1]
         a, b, k = w(v)
-        GROUPS.setdefault(group, []).append(dict(v=v, n=n, t=t, c=c, a=a, b=b, w=k, gloss=gloss, soft=soft, mark=mark(v) if mark else np.zeros(len(v))))
+        GROUPS.setdefault(group, []).append(dict(v=v, n=n, t=t, c=c, a=a, b=b, w=k, gloss=gloss, soft=soft, mark=np.full(len(v), MARK.get(mark, 0)), least=least))
     if shade:
         ALL[shade].append(f if not both else (lambda p: np.minimum(f(p), f(side(p, -1)))))
 
@@ -693,12 +709,14 @@ def build():
     P('body', decal(lambda z, y: np.minimum.reduce([oval(3.42, 35.5, 0.46, 0.52)(z, y), oval(-2.68, 35.5, 0.46, 0.52)(z, y), oval(2.62, 34.05, 0.2, 0.22)(z, y), oval(-3.48, 34.05, 0.2, 0.22)(z, y)]), 0.44, 0.08), (4, 33.6, -4.2), (10.2, 36.3, 4.2), 0.15, WHITE, solid('eyes'), 1)
     P('body', decal(lambda z, y: np.minimum(brow(1)(z, y), brow(-1)(z, y)), 0.2), (3, 36.6, -5.4), (9.6, 39, 5.4), 0.2, HAIR, solid('head'))
     P('body', decal(smile, 0.1, 0.1), (5, 30, -2.4), (10, 32.9, 2.4), 0.18, LIP, solid('mouth'), 0.5)
-    P('body', decal(lambda z, y: np.maximum(smile(z, y) + 0.2, 31.72 + 0.10 * z * z - y), 0.17, 0.06), (5, 31.2, -2), (10, 32.9, 2), 0.15, TEETH, solid('mouth'), 0.6)
+    P('body', decal(lambda z, y: np.maximum(smile(z, y) + 0.17, 31.38 + 0.10 * z * z - y), 0.17, 0.06), (5, 31.2, -2), (10, 32.9, 2), 0.15, TEETH, solid('mouth'), 0.6)
     P('body', decal(lambda z, y: np.maximum(smile(z, y) + 0.2, np.hypot(z / 1.25, (y - 30.55) / 0.72) * 0.72 - 0.72), 0.17, 0.06), (5, 30, -1.6), (10, 31.6, 1.6), 0.15, TONGUE, solid('mouth'), 0.5)
-    P('body', hair_cap, (-10.4, 30, -10), (9.6, 45, 10), 0.55, HAIR, solid('head'), 0.4, shade='body')
-    P('body', lambda p: shirt(p), (-5.4, 12, -9), (5.4, 27, 9), 0.42, SHIRT, shirt_weights, 0.12, shade='body', mark=shirt_mark)
-    P('body', trims, (-5.6, 12.2, -9), (5.6, 27, 9), 0.33, TRIM, shirt_weights, 0.12)
-    P('body', shorts, (-4.6, 8.8, -6.2), (4.6, 16.8, 6.2), 0.42, NAVY, shorts_weights, 0.14, shade='body', mark=lambda p: 1.0 * (p[:, 1] < 14))
+    P('body', hair_cap, (-10.4, 30, -10), (9.6, 45, 10), 0.55, HAIR, solid('head'), 0.4, shade='body', mark='hair')
+    P('body', shirt_torso, (-5.4, 12, -6.4), (5.4, 27, 6.4), 0.42, SHIRT, shirt_weights, 0.12, shade='body', mark='shirt', look=shirt_outer)
+    P('body', shirt_sleeve, (-3.2, 17.6, 0.6), (3.2, 27, 9.2), 0.36, SHIRT, sleeve_weights, 0.12, both=True, shade='body', mark='shirt', look=shirt_outer, least=0.6)
+    P('body', trims, (-5.6, 12.2, -6.4), (5.6, 27, 6.4), 0.3, TRIM, shirt_weights, 0.12)
+    P('body', cuff, (-3.4, 17.4, 1.4), (3.2, 24, 9.4), 0.27, TRIM, sleeve_weights, 0.12, both=True, least=0.6)
+    P('body', shorts, (-4.6, 8.8, -6.2), (4.6, 16.8, 6.2), 0.42, NAVY, shorts_weights, 0.14, shade='body', mark='shorts')
     P('body', leg_skin, (-3, 1.6, 0), (3, 15, 5.4), 0.46, SKIN, leg_weights, 0.2, 1, knees, True, 'body')
     P('body', sock, (-2.4, 1.6, 0.4), (2.2, 5.8, 5), 0.34, TRIM, lambda s: (lambda p: (np.full(len(p), B['shin' + s]), np.full(len(p), B['foot' + s]), smooth(4.4, 2.6, p[:, 1]))), 0.1, both=True)
     P('body', shoe_upper, (-3.6, 0.4, 0.6), (6, 4.4, 5), 0.32, CORAL, foot, 0.4, both=True, shade='body')
@@ -708,10 +726,10 @@ def build():
     P('body', arm_skin, (-2.4, 11, 2.6), (3, 26, 10.8), 0.36, SKIN, arm_weights, 0.2, 1, None, True, 'body')
     P('body', watch, (-2, 13, 6), (2.6, 17.6, 10), 0.2, MINT, solid('foreR'), 0.4)
     P('body', watch_face, (-2, 13, 6), (2.6, 17.6, 11), 0.2, NAVY, solid('foreR'), 1)
-    P('free', hair_tufts, (-13, 32, -8), (11.4, 49, 8), 0.5, HAIR, tuft_weights, 0.42, shade='body')
-    P('free', headband, (-9.8, 36, -10), (9.9, 42, 10), 0.42, MINT, solid('head'), 0.15)
-    P('bike', helmet, (-11, 36, -10), (10, 47, 10), 0.5, MINT, solid('head'), 0.7, shade='bike')
-    P('bike', strap, (0, 26.6, -9.4), (4, 39.4, 9.4), 0.26, NAVY, solid('head'), 0.1)
+    P('free', hair_tufts, (-13, 32, -10.2), (11.4, 49, 10.2), 0.5, HAIR, tuft_weights, 0.42, shade='body', mark='hair')
+    P('free', headband, (-9.8, 36, -10), (9.9, 42, 10), 0.34, MINT, solid('head'), 0.15)
+    P('bike', helmet, (-11, 36, -10), (10, 47, 10), 0.32, MINT, solid('head'), 0.7, shade='bike')
+    P('bike', strap, (0, 26.6, -9.4), (4, 39.4, 9.4), 0.2, NAVY, solid('head'), 0.1)
     for n in ('rear', 'front'):
         c = J[n]
         lo, hi = (c[0] - 7, -0.4, -1.4), (c[0] + 7, 13.2, 1.4)
@@ -730,11 +748,11 @@ def build():
         c = J[n]
         P('bike', pedal(n), (c[0] - 1.6, 5.7, c[2] - 1.6), (c[0] + 1.6, 7.1, c[2] + 1.6), 0.3, NAVY, solid(n), 0.3)
     st = solid('none')
-    P('treeA', crown(TREE_A, 1), (-15, 11, -12), (15, 41, 13), 1.35, LEAF, st, 0.08, 0.6, leaves)
+    P('treeA', crown(TREE_A, 1), (-15, 11, -12), (15, 41, 13), 1.35, LEAF, st, 0.08, 0.6, leaves, mark='leaf')
     P('treeA', trunk(20, 1.7, True), (-7, -1, -4), (7, 24, 5), 0.75, TRUNK, st, 0.05)
-    P('treeB', crown(TREE_B, 5), (-10, 10, -10), (10, 42, 10), 1.25, LEAF, st, 0.08, 0.6, leaves)
+    P('treeB', crown(TREE_B, 5), (-10, 10, -10), (10, 42, 10), 1.25, LEAF, st, 0.08, 0.6, leaves, mark='leaf')
     P('treeB', trunk(15, 1.3, False), (-3, -1, -3), (3, 17, 3), 0.7, TRUNK, st, 0.05)
-    P('bush', crown(BUSH, 9), (-9, -0.6, -6), (9, 8, 6), 0.95, LEAF, st, 0.08, 0.6, leaves)
+    P('bush', crown(BUSH, 9), (-9, -0.6, -6), (9, 8, 6), 0.95, LEAF, st, 0.08, 0.6, leaves, mark='leaf')
 
 
 def occlusion(v, n, fields):
@@ -768,13 +786,13 @@ def save():
         for q in parts:
             rank, t = spatial_order(q['v'], q['t'])
             v, n = q['v'][rank], q['n'][rank]
-            ao = occlusion(v, n, fields) if fields else (0.72 + 0.28 * smooth(v[:, 1].min(), v[:, 1].max(), v[:, 1]) if g[0] in 'tb' and g != 'bike' else np.ones(len(v)))
+            ao = np.maximum(occlusion(v, n, fields), q['least']) if fields else (0.72 + 0.28 * smooth(v[:, 1].min(), v[:, 1].max(), v[:, 1]) if g[0] in 'tb' and g != 'bike' else np.ones(len(v)))
             row = np.zeros(len(v), dtype=[('p', '<i2', 3), ('j', 'u1', 2), ('n', 'i1', 4), ('c', 'u1', 4), ('k', 'u1', 4)])
-            row['p'] = np.round(v * 128) * 4
+            row['p'] = np.round(v * 256) * 2
             row['j'][:, 0], row['j'][:, 1] = q['a'][rank], q['b'][rank]
-            row['n'][:, :3] = np.clip(np.round(n * 64) * 2, -127, 127)
+            row['n'][:, :3] = np.round(n * 127)
             row['c'][:, :3] = np.round(np.clip(q['c'][rank], 0, 1) * 255)
-            row['c'][:, 3] = np.round(ao * 63) * 4
+            row['c'][:, 3] = np.round(ao * 127) * 2
             row['k'][:, 0] = np.round(q['w'][rank] * 51) * 5
             row['k'][:, 1], row['k'][:, 2] = round(q['gloss'] * 255), round(q['soft'] * 255)
             row['k'][:, 3] = np.round(q['mark'][rank] * 51) * 5

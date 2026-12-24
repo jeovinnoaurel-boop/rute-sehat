@@ -89,3 +89,31 @@ test('trek tempat: satu putaran kolam utuh, atau tanpa putaran kalau memang tida
   const none = await trackOf({ spot: { ...pond, loop: 100 }, tiles: town({ pond: false }) });
   assert.equal(none.lap, null);
 });
+
+// Alun-alun 200 x 120 m di (0, 0): bidang taman, jalan yang mengelilinginya, dan jalur yang membelah tengahnya.
+const box = (x, y) => [at(-x, -y), at(x, -y), at(x, y), at(-x, y), at(-x, -y)];
+function square({ road = true, cross = true } = {}) {
+  const roads = [line({ class: 'minor' }, at(-400, 200), at(400, 200)), line({ class: 'primary' }, at(-900, 300), at(900, 300)), line({ class: 'minor' }, at(-400, 200), at(-400, 300))];
+  const names = [line({ name: 'Jalan Pahlawan' }, at(-900, 300), at(900, 300))];
+  if (road) roads.push(line({ class: 'minor' }, ...box(108, 68)), line({ class: 'minor' }, at(108, 68), at(108, 200)));
+  if (road && cross) roads.push(line({ class: 'path', subclass: 'footway' }, at(0, -68), at(0, 68)));
+  return [{ x: X, y: Y, layers: { transportation: { features: roads }, transportation_name: { features: names }, park: { features: [] }, landcover: { features: [{ type: 3, props: { class: 'grass', subclass: 'park' }, parts: [box(100, 60)] }] } } }];
+}
+const plaza = { name: 'Alun-Alun', lon: start[0], lat: start[1], kind: 'alun-alun', loop: 640 };
+
+test('trek alun-alun mengitari seluruh bidangnya, bukan separuh yang dibelah jalur tengah', async () => {
+  const { lap } = await trackOf({ spot: plaza, tiles: square() });
+  assert.ok(Math.abs(lap.meters - 704) < 20 && !lap.sketch, String(lap.meters));
+});
+
+test('lapangan tanpa jalur di peta: tepinya dipakai dan ditandai perkiraan', async () => {
+  const { lap } = await trackOf({ spot: plaza, tiles: square({ road: false }) });
+  assert.ok(lap.sketch && Math.abs(lap.meters - 640) < 12, String(lap?.meters));
+  assert.equal(lap.coords.length, lap.names.length + 1);
+});
+
+test('car free day: bolak-balik di jalannya sendiri', async () => {
+  const { lap } = await trackOf({ spot: { ...plaza, kind: 'car free day', loop: 0, street: 'Jalan Pahlawan' }, tiles: square() });
+  assert.ok(lap.back && lap.street === 'Jalan Pahlawan' && Math.abs(lap.meters - 3600) < 60, String(lap?.meters));
+  assert.deepEqual(lap.coords[0], lap.coords.at(-1));
+});

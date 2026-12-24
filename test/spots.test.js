@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PHOTOS } from '../js/spot-photos.js';
+import { PHOTOS, STREET } from '../js/spot-photos.js';
 import { pickAlong } from '../js/photos.js';
 import { unpack, nearest, around, pickSpots, searchSpots, lapsFor, hoursText, TYPES } from '../js/spots.js';
 
@@ -63,6 +63,13 @@ test('setiap foto tempat punya kredit lengkap dan cocok dengan daftar', () => {
     const s = SPOTS.find((x) => x.key === key);
     assert.ok(s?.photos.length === list.length && s.photo === s.photos[0], key);
     for (const p of s.photos) assert.ok(p.src.startsWith('https://') && p.page.startsWith('https://commons.wikimedia.org/') && p.by && p.license, key);
+  }
+  for (const key of Object.keys(STREET)) {
+    const s = SPOTS.find((x) => x.key === key);
+    assert.ok(s?.photo, key);
+    // Foto jalan hanya pengganti: kalah dari foto tempatnya sendiri, dan selalu diberi keterangan.
+    if (PHOTOS[key]) assert.ok(!s.photo.street, key);
+    else for (const p of s.photos) assert.ok(p.src.startsWith('https://cdn.kartaview.org/') && p.small && p.page.startsWith('https://kartaview.org/details/') && p.by === '© Grab and KartaView Contributors' && p.caption, key);
   }
 });
 test('foto rute hanya yang dekat dan judulnya relevan', () => {

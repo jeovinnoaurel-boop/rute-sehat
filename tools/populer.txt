@@ -1,9 +1,9 @@
 # Tempat lari yang disebut artikel lokal. Format: nama | kota | pola nama di OpenStreetMap (boleh beberapa) | jenis | =lat,lon (opsional)
 # Artikel per kota ada di baris yang diawali @.
 @Bandung https://www.detik.com/jabar/wisata/d-6243476/10-rekomendasi-tempat-jogging-di-bandung-olahraga-makin-asik https://www.orami.co.id/magazine/rekomendasi-tempat-jogging-di-bandung https://www.popbela.com/lifestyle/travel/rekomendasi-tempat-lari-di-bandung-00-rxg23-9lm1k4
-Lapangan Gasibu|Bandung|gasibu|lapangan|=-6.90113,107.61993
-Taman Tegallega|Bandung|tegal ?l?ega|taman kota|=-6.93401,107.60333
-GOR Saparua|Bandung|saparua|gelanggang olahraga|=-6.90865,107.61622
+Lapangan Gasibu|Bandung|#way/584431218|gasibu|lapangan|=-6.90113,107.61993
+Taman Tegallega|Bandung|#way/990640380|tegal ?l?ega|taman kota|=-6.93401,107.60333
+GOR Saparua|Bandung|#way/1284642650|saparua|gelanggang olahraga|=-6.90865,107.61622
 Taman Balai Kota Bandung|Bandung|taman (balai ?kota|merdeka|sejarah)|taman kota
 Taman Lansia|Bandung|taman lansia|taman kota
 Kiara Artha Park|Bandung|kiara art?ha|taman kota
@@ -17,7 +17,7 @@ Monas|Jakarta|monas|monumen nasional|taman kota|=-6.17540,106.82717
 Tebet Eco Park|Jakarta|tebet eco|taman kota|=-6.24037,106.85243
 Taman Suropati|Jakarta|suropati|taman kota|=-6.19941,106.83263
 Taman Menteng|Jakarta|taman menteng|taman kota
-Taman Langsat|Jakarta|langsat|taman kota|=-6.24401,106.79284
+Taman Langsat|Jakarta|#way/29051018|langsat|taman kota|=-6.24401,106.79284
 Taman Mataram|Jakarta|taman mataram|taman kota
 Lapangan Banteng|Jakarta|lapangan banteng|taman kota|=-6.17026,106.83491
 Hutan Kota Srengseng|Jakarta|srengseng|hutan kota|=-6.21080,106.76468
@@ -30,8 +30,8 @@ Jakarta International Stadium|Jakarta|jakarta international stadium|kompleks sta
 Scientia Square Park|Tangerang|scientia|taman|=-6.25768,106.61519
 Taman Kota 1 BSD|Tangerang|taman kota (1|i|bsd 1)\b|taman kota
 Taman Kota 2 BSD|Tangerang|taman kota (2|ii|bsd 2)\b|taman kota
-Bintaro Jaya Xchange Park|Tangerang|xchange|taman|=-6.28621,106.72901
-Bintaro Loop|Tangerang|bintaro loop|jalur lari|=-6.27533,106.70634
+Bintaro Jaya Xchange Park|Tangerang|#way/1232978277|xchange|taman|=-6.28621,106.72901
+Bintaro Loop|Tangerang|~Jalan Boulevard Bintaro Jaya|bintaro loop|jalur lari|=-6.27533,106.70634
 Menteng Park Bintaro|Tangerang|menteng park|taman
 Danau Downtown Alam Sutera|Tangerang|downtown lake|danau downtown|danau|=-6.22564,106.65353
 Alun-Alun Pamulang|Tangerang|alun.*pamulang|alun-alun
@@ -54,15 +54,15 @@ Lapangan Karang Kotagede|Yogyakarta|lapangan karang\b|lapangan
 @Semarang https://www.goodnewsfromindonesia.id/network/content/5-tempat-jogging-di-semarang-yang-jadi-favorit-warga-cocok-untuk-olahraga-pagi-dan-sore-w5n2eN https://www.detik.com/jateng/wisata/d-6229235/biar-ototmu-tak-tegang-berikut-5-tempat-olahraga-di-semarang https://dorangadget.com/tempat-jogging-di-semarang/
 GOR Tri Lomba Juang|Semarang|lomba juang|gelanggang olahraga|=-6.99031,110.41835
 Simpang Lima|Semarang|simpang lima|pancasila|alun-alun|=-6.99036,110.42296
-Taman Srigunting|Semarang|srigunting|taman kota|=-6.96794,110.42770
+Taman Srigunting|Semarang|~Jalan Letjend. Suprapto|srigunting|taman kota|=-6.96794,110.42770
 Taman Tugu Muda|Semarang|tugu muda|taman kota|=-6.98432,110.40933
 Taman Indonesia Kaya|Semarang|indonesia kaya|taman kota
-Danau BSB|Semarang|danau bsb|bsb lake|danau|=-7.02700,110.32996
+Danau BSB|Semarang|#way/1388817109|danau bsb|bsb lake|danau|=-7.02700,110.32996
 @Bekasi https://health.detik.com/kebugaran/d-7227221/butuh-rekomendasi-tempat-lari-di-bekasi-yuk-tanya-akamsi
 Hutan Kota Bekasi|Bekasi|hutan kota (bekasi|patriot)|patriot bina bangsa|hutan kota|=-6.23511,106.99210
 Taman Hijau Pekayon|Bekasi|pekayon|taman kota
 @Depok https://health.detik.com/kebugaran/d-7542499/butuh-suasana-baru-cek-4-rekomendasi-tempat-jogging-seru-di-depok https://mojok.co/terminal/kampus-ui-tempat-jogging-terbaik-di-depok/
-Universitas Indonesia|Depok|universitas indonesia|kampus|=-6.36032,106.82719
+Universitas Indonesia|Depok|#way/646464275|universitas indonesia|kampus|=-6.36032,106.82719
 Taman Lembah Mawar|Depok|lembah mawar|taman kota
 Taman Lembah Gurame|Depok|lembah gurame|taman kota
 Taman Pemuda Pratama|Depok|pemuda pratama|taman kota|=-6.37139,106.80240
@@ -127,7 +127,7 @@ Stadion Pahoman|Bandar Lampung|pahoman|kompleks stadion
 Lapangan Kalpataru|Bandar Lampung|kalpataru|lapangan
 @Manado https://dorangadget.com/tempat-jogging-di-manado/
 Lapangan KONI Sario|Manado|koni|sario|lapangan
-Kawasan Megamas|Manado|megamas|kawasan pantai
+Kawasan Megamas|Manado|#way/1299449523|megamas|kawasan pantai
 Malalayang Beach Walk|Manado|malalayang|jalur pantai|=1.45997,124.79937
 Godbless Park|Manado|god ?bless|taman kota
 @Tegal https://mojok.co/terminal/4-alasan-alun-alun-tegal-jadi-tempat-jogging-favorit-warga/

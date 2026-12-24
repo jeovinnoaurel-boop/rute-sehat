@@ -1,6 +1,6 @@
 import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
 import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
-import { along, distance, climbOf, repeatLap, stepsFor, streetsOf, toGpx } from './route.js';
+import { along, distance, climbOf, cutBack, repeatLap, stepsFor, streetsOf, toGpx } from './route.js';
 import { landAt, skyAt } from './sky.js';
 import { svg } from './svg.js';
 import { artFor } from './art.js';
@@ -818,8 +818,8 @@ function cover(s, small = false) {
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
     img.addEventListener('load', () => img.classList.add('in'));
     img.addEventListener('error', () => { img.remove(); box.closest('li, .sheet')?.querySelector('.credit')?.remove(); });
-    // Wikimedia menyediakan ukuran kecil, cukup untuk gambar di baris daftar.
-    img.src = small ? s.photo.src.replace(/\/\d+px-/, '/250px-') : s.photo.src;
+    // Ukuran kecil cukup untuk gambar di baris daftar.
+    img.src = small ? s.photo.small ?? s.photo.src.replace(/\/\d+px-/, '/250px-') : s.photo.src;
     box.append(img);
   }
   return box;
@@ -917,7 +917,9 @@ function openSpot(s) {
   const album = el('div', { className: 'photo-strip' });
   const fill = () => { if (s.photos?.length) album.replaceChildren(...shots(s.photos, s.photos.length > 1 ? `${s.photos.length} foto` : 'Foto')); };
   fill();
-  const parts = [album, el('p', { className: 'spot-sub', textContent: [cap(s.kind), s.city, known(s.meters) && (s.meters < 100 ? 'di titik awalmu' : `${km(s.meters)} dari titik awalmu`)].filter(Boolean).join(', ') })];
+  // Foto Google Maps tidak boleh disalin ke app lain, jadi dibuka langsung di sana.
+  const more = link(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(/^Lintasan lari/.test(s.name) ? `${s.lat},${s.lon}` : `${s.name} ${s.city}`)}`, 'Lihat foto di Google Maps');
+  const parts = [album, el('p', { className: 'more-photos' }, more), el('p', { className: 'spot-sub', textContent: [cap(s.kind), s.city, known(s.meters) && (s.meters < 100 ? 'di titik awalmu' : `${km(s.meters)} dari titik awalmu`)].filter(Boolean).join(', ') })];
   if (s.note) parts.push(el('p', { textContent: s.note }));
   // Prakiraan hanya berlaku di sekitar lokasi yang dipilih.
   const best = view && known(s.meters) && s.meters < 25000 && view.advice;
@@ -947,6 +949,9 @@ $('spot-sheet').addEventListener('close', () => { trackJob?.abort(); trackMap?.r
 
 /* Trek sebuah tempat, digambar di peta datar */
 const tracks = new Map();
+const TRACK_NAME = { lintasan: 'Lintasan', air: 'Tepi air', tepi: 'Luar', dalam: 'Dalam', bolak: 'Bolak-balik' };
+const timesOf = (lap, n) => (lap.back ? `${num(n)} kali bolak-balik` : `${num(n)} putaran`);
+const lengthText = (m) => (m < 995 ? `${num(Math.round(m / 10) * 10)} m` : `${num(m / 1000, 1)} km`);
 const trackKey = (s) => `${s.key}/${ACTIVITIES[state.activity].profile}`;
 let trackJob = null;
 let trackMap = null;
@@ -968,17 +973,17 @@ function trackBox(s) {
     body.replaceChildren(el('p', { textContent: text }), go);
   };
 
-  const withLap = (lap) => {
+  const withLap = (lap, all) => {
     $('spot-body').querySelector('.lap-fact')?.remove();
     let count = Math.min(60, Math.max(1, Math.round((state.km * 1000) / lap.meters)));
     const fact = (label) => { const b = el('b'); return { b, box: el('div', {}, b, el('span', { textContent: label })) }; };
     const [dist, time, steps] = [fact('km'), fact('menit'), fact('langkah')];
     const out = el('output', { className: 'lap-count' });
-    const less = el('button', { type: 'button', textContent: '−', ariaLabel: 'Kurangi satu putaran' });
-    const more = el('button', { type: 'button', textContent: '+', ariaLabel: 'Tambah satu putaran' });
+    const less = el('button', { type: 'button', textContent: '−', ariaLabel: lap.back ? 'Kurangi sekali bolak-balik' : 'Kurangi satu putaran' });
+    const more = el('button', { type: 'button', textContent: '+', ariaLabel: lap.back ? 'Tambah sekali bolak-balik' : 'Tambah satu putaran' });
     const show = () => {
       const m = lap.meters * count;
-      out.textContent = `${count} putaran`;
+      out.textContent = timesOf(lap, count);
       dist.b.textContent = num(m / 1000, 1);
       time.b.textContent = num((m / 1000 / kmh) * 60);
       const n = stepsFor(m, state.activity);
@@ -993,30 +998,40 @@ function trackBox(s) {
     const use = el('button', { type: 'button', className: 'primary', textContent: 'Pakai trek ini' });
     use.addEventListener('click', () => { $('spot-sheet').close(); takeTrack(s, lap, count); location.hash = 'rute'; });
     body.replaceChildren(
-      el('div', { className: 'laps' }, el('span', { className: 'lap-text' }, out, el('span', { textContent: `Satu putaran ${num(lap.meters)} m` })), less, more),
+      ...(all.length > 1 ? [pick] : []),
+      ...(lap.sketch ? [el('p', { className: 'note', textContent: `Garis putus-putus ini perkiraan. Jalur larinya belum tercatat di peta, jadi garisnya mengikuti tepi ${/taman/.test(s.kind) ? 'taman' : 'lapangan'}.` })] : []),
+      el('div', { className: 'laps' }, el('span', { className: 'lap-text' }, out, el('span', { textContent: lap.back ? `Sekali pergi pulang ${lengthText(lap.meters)}${lap.street ? ` di ${lap.street}` : ''}` : `Satu putaran ${lap.sketch ? 'sekitar ' : ''}${num(lap.sketch ? Math.round(lap.meters / 10) * 10 : lap.meters)} m` })), less, more),
       el('div', { className: 'track-facts' }, dist.box, time.box, steps.box),
       use,
       el('p', { className: 'note', textContent: `Trek ini jadi rutemu di tab Rute dan tetap ada saat app dibuka lagi.${stepsFor(1000, state.activity) ? ` Langkah dihitung untuk ${verb} dengan tinggi badan sekitar 165 cm.` : ''}` }),
     );
   };
 
+  const pick = el('fieldset', { id: 'track-pick' }, el('legend', { className: 'sr', textContent: 'Pilih trek' }));
   const show = (t) => {
     if (job.signal.aborted) return;
     tracks.set(trackKey(s), t);
-    const lines = t.lap ? [t.lap.coords] : t.paths;
-    if (t.lap) withLap(t.lap);
-    else search(t.meters >= 200 ? `Peta belum mencatat putaran utuh di sini. Jalur yang ada panjangnya sekitar ${km(t.meters)}.` : 'Peta belum mencatat trek di tempat ini.');
+    t = { ...t, laps: t.laps.map((l) => cutBack(l, state.km * 1000, [s.lon, s.lat])) };
+    t.lap = t.laps[0];
+    let chosen = 0;
+    const choose = (i) => { chosen = i; withLap(t.laps[i], t.laps); paintTrack(t.laps, i); };
+    if (t.lap) {
+      withLap(t.lap, t.laps);
+      delete groups['track-pick'];
+      const same = (i) => t.laps.slice(0, i).filter((l) => l.how === t.laps[i].how).length;
+      if (t.laps.length > 1) radios('track-pick', t.laps.map((l, i) => [i, `${TRACK_NAME[l.how]}${same(i) ? ` ${same(i) + 1}` : ''} ${lengthText(l.meters)}`]), 0, choose);
+    } else search('Peta belum mencatat trek di tempat ini.');
     // Belum punya foto sendiri: cari yang diambil persis di sepanjang treknya.
     if (t.lap && !s.photos?.length) photosAlong(t.lap.coords, [s.name], AbortSignal.any ? AbortSignal.any([job.signal, AbortSignal.timeout(15000)]) : job.signal).then((list) => {
       if (job.signal.aborted || !list.length || s.photos?.length) return;
       $('spot-body').querySelector('.photo-strip').replaceChildren(...shots(list, 'Foto di sekitar trek'));
     }).catch(() => {});
-    drawTrack(canvas, s, lines, job.signal).then(() => { status.hidden = true; }).catch(() => { if (!job.signal.aborted) status.textContent = 'Peta tidak bisa dimuat.'; });
+    drawTrack(canvas, s, t.laps, job.signal).then(() => { status.hidden = true; if (chosen) paintTrack(t.laps, chosen); }).catch(() => { if (!job.signal.aborted) status.textContent = 'Peta tidak bisa dimuat.'; });
   };
   const known = tracks.get(trackKey(s));
   if (known) queueMicrotask(() => show(known));
   else if (!navigator.onLine) { status.textContent = 'Trek butuh internet untuk dimuat.'; search('Sambungkan internet, lalu buka tempat ini lagi.'); }
-  else plan({ spot: { name: s.name, lat: s.lat, lon: s.lon, score: s.score, loop: s.loop }, foot: profile === 'foot' }, job.signal).then(show).catch(() => {
+  else plan({ spot: { name: s.name, lat: s.lat, lon: s.lon, score: s.score, loop: s.loop, kind: s.kind, street: s.street }, foot: profile === 'foot' }, job.signal).then(show).catch(() => {
     if (job.signal.aborted) return;
     status.textContent = 'Trek tidak bisa dimuat.';
     search('Data jalurnya gagal dimuat. Tutup lalu buka lagi, atau cari rute dari titik ini.');
@@ -1027,23 +1042,37 @@ function trackBox(s) {
 // Kredit peta terbuka dulu, lalu mengecil jadi tombol i supaya garis rutenya tidak tertutup.
 const tuckCredit = (node) => setTimeout(() => node.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'), 5000);
 
-async function drawTrack(node, s, lines, signal) {
+const TRACK_PAD = { padding: { top: 28, right: 32, bottom: 60, left: 32 }, maxZoom: 16.5 };
+const boundsOf = (coords) => coords.reduce((b, c) => b.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+const lineData = (list) => ({ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: list } });
+
+// Trek yang dipilih tebal, pilihan lainnya tipis di belakangnya.
+function paintTrack(laps, i, m = trackMap) {
+  if (!m?.getSource('track')) return;
+  m.getSource('track').setData(lineData([laps[i].coords]));
+  m.getSource('track-rest').setData(lineData(laps.filter((_, k) => k !== i).map((l) => l.coords)));
+  m.setPaintProperty('track-line', 'line-dasharray', laps[i].sketch ? [1.4, 1.6] : null);
+  m.fitBounds(boundsOf(laps[i].coords), { ...TRACK_PAD, duration: calmMotion() ? 0 : 700 });
+}
+
+async function drawTrack(node, s, laps, signal) {
   await library();
   if (signal.aborted) return;
   trackMap?.remove();
-  const box = new maplibregl.LngLatBounds([s.lon, s.lat], [s.lon, s.lat]);
-  for (const c of lines.flat()) box.extend(c);
-  const m = trackMap = new maplibregl.Map({ container: node, style: mapStyle(), bounds: box, fitBoundsOptions: { padding: { top: 28, right: 32, bottom: 60, left: 32 }, maxZoom: 16.5 }, cooperativeGestures: true, pitchWithRotate: false, dragRotate: false, maxPitch: 0, attributionControl: { compact: true }, locale: GESTURES });
+  const box = boundsOf(laps[0]?.coords ?? [[s.lon, s.lat]]);
+  const m = trackMap = new maplibregl.Map({ container: node, style: mapStyle(), bounds: box, fitBoundsOptions: TRACK_PAD, cooperativeGestures: true, pitchWithRotate: false, dragRotate: false, maxPitch: 0, attributionControl: { compact: true }, locale: GESTURES });
   m.touchZoomRotate.disableRotation();
   tuckCredit(node);
   await new Promise((done, fail) => { m.once('style.load', done); m.once('error', fail); });
   if (signal.aborted || trackMap !== m) return;
   tuneMap(m);
-  if (!lines.length) { new maplibregl.Marker({ color: dark ? '#f3f4f6' : '#14161a' }).setLngLat([s.lon, s.lat]).addTo(m); return; }
-  m.addSource('track', { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: lines } } });
+  if (!laps.length) { new maplibregl.Marker({ color: dark ? '#f3f4f6' : '#14161a' }).setLngLat([s.lon, s.lat]).addTo(m); return; }
+  m.addSource('track-rest', { type: 'geojson', data: lineData(laps.slice(1).map((l) => l.coords)) });
+  m.addSource('track', { type: 'geojson', data: lineData([laps[0].coords]) });
   const layout = { 'line-cap': 'round', 'line-join': 'round' };
+  m.addLayer({ id: 'track-rest', type: 'line', source: 'track-rest', layout, paint: { 'line-color': dark ? '#6fdcb4' : '#0b7a5e', 'line-width': 2.5, 'line-opacity': 0.45 } });
   m.addLayer({ id: 'track-edge', type: 'line', source: 'track', layout, paint: { 'line-color': dark ? '#0d0f12' : '#fff', 'line-width': 9 } });
-  m.addLayer({ id: 'track-line', type: 'line', source: 'track', layout, paint: { 'line-color': dark ? '#6fdcb4' : '#0b7a5e', 'line-width': 5 } });
+  m.addLayer({ id: 'track-line', type: 'line', source: 'track', layout, paint: { 'line-color': dark ? '#6fdcb4' : '#0b7a5e', 'line-width': 5, ...(laps[0].sketch ? { 'line-dasharray': [1.4, 1.6] } : {}) } });
 }
 
 // Trek yang dipakai menjadi rute aktif dan diingat sampai diganti.
@@ -1060,7 +1089,7 @@ function showTrack({ place, lap, count }) {
   taken = r;
   state.routes = [r];
   state.route = 0;
-  $('route-status').textContent = `Trek ini rutemu sekarang, ${num(count)} putaran.`;
+  $('route-status').textContent = `Trek ini rutemu sekarang, ${timesOf(lap, count)}.`;
   planOpen = false;
   scrolled.rute = 0;
   if (view) renderWhen();
@@ -1112,7 +1141,7 @@ $('open-3d').addEventListener('click', () => {
   if (r) playRoute(r); else openScene({ title: placeLabel(), sub: 'Sekitar titik awalmu', place: state.place, hour: bestHour() }, $('map-box'));
 });
 // Rute dimainkan di kartu petanya, jadi tidak perlu pindah halaman.
-const playRoute = (r) => openScene({ title: titleOf(r), sub: `${num(r.meters / 1000, 1)} km memutar`, place: state.place, route: r, hour: bestHour() }, $('map-box'));
+const playRoute = (r) => openScene({ title: titleOf(r), sub: `${num(r.meters / 1000, 1)} km ${r.back ? 'bolak-balik' : 'memutar'}`, place: state.place, route: r, hour: bestHour() }, $('map-box'));
 
 let map = null;
 let marker = null;
@@ -1252,6 +1281,7 @@ function clearRoutes() {
 const short = (name) => name.replace(/^Jalan /, 'Jl. ').replace(/^Gang /, 'Gg. ');
 
 function titleOf(r) {
+  if (r.laps && r.back) return `Bolak-balik ${r.title ?? r.street ?? ''}`.trim();
   if (r.laps) return r.laps.count > 1 || r.title ? `Putar ${r.title.replace(/^Putaran /, '')}` : 'Satu putaran';
   if (r.via) return `Lewat ${r.via}`;
   const main = [...r.streets.list].sort((a, b) => b.meters - a.meters).slice(0, 2).map((s) => short(s.name));
@@ -1300,7 +1330,7 @@ function climbChart(r) {
 
 function shots(photos, title) {
   return [el('h3', { textContent: title }), el('div', { className: 'shots', tabIndex: 0, role: 'group', ariaLabel: title }, ...photos.map((p) => {
-    const img = el('img', { src: p.src, alt: p.caption ?? title, loading: 'lazy', decoding: 'async' });
+    const img = el('img', { src: p.src, alt: p.caption || title, loading: 'lazy', decoding: 'async' });
     const fig = el('figure', {}, img, el('figcaption', {}, ...(p.caption ? [el('b', { textContent: p.caption })] : []), ...credit(p)));
     img.addEventListener('load', () => img.classList.add('in'));
     if (img.complete && img.naturalWidth) img.classList.add('in');
@@ -1323,7 +1353,7 @@ function photoStrip(r) {
 function loadPhotos(r) {
   r.photoJob ??= (async () => {
     // Foto tempat populer yang dilewati sudah diperiksa manual, jadi didahulukan.
-    const own = everySpot.filter((s) => s.photos.length && r.coords.some((c) => distance(c, [s.lon, s.lat]) < 250)).flatMap((s) => s.photos.map((p) => ({ ...p, caption: s.name })));
+    const own = everySpot.filter((s) => s.photos.length && r.coords.some((c) => distance(c, [s.lon, s.lat]) < 250)).flatMap((s) => s.photos.map((p) => ({ ...p, caption: p.caption || s.name })));
     const extra = await photosAlong(r.coords, r.streets.list.map((s) => s.name).filter((n) => /^(Jalan|Gang|Jl)/.test(n) && n !== 'Jalan setapak'), AbortSignal.timeout(15000)).catch(() => []);
     r.photos = [...own, ...extra.filter((p) => !own.some((o) => o.page === p.page))].slice(0, 5);
   })();
@@ -1481,7 +1511,7 @@ async function findRoutes() {
   let failure = null;
   try {
     if (!navigator.onLine) throw new Error('offline');
-    const spots = state.spots.map(({ name, lat, lon, score, meters, kind }) => ({ name, lat, lon, score, meters, kind }));
+    const spots = state.spots.map(({ name, lat, lon, score, meters, kind, loop }) => ({ name, lat, lon, score, meters, kind, loop }));
     found = await plan({ start: [state.place.lon, state.place.lat], target, foot: profile === 'foot', spots, seen: offered.names, turn: Math.random() * 360 }, job.signal, tellBusy);
   } catch (err) {
     failure = err;
