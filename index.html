@@ -13,7 +13,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="apple-mobile-web-app-title" content="Rute Sehat">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/icon-192.png">
+<link rel="icon" sizes="48x48" href="icons/icon-48.png">
+<link rel="icon" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" media="print" onload="this.media = 'all'" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <link rel="stylesheet" href="style.css">
@@ -34,12 +35,29 @@
   <div class="sheet-head"><h2 id="sheet-title">Lokasi</h2><button id="sheet-close" type="button" class="close" aria-label="Tutup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.500 6.500 17.500 17.500M17.500 6.500 6.500 17.500"/></svg></button></div>
   <form id="place-form" role="search">
     <label class="sr" for="place-input">Cari kota atau kecamatan</label>
-    <input id="place-input" class="field" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Kota atau kecamatan">
+    <input id="place-input" class="field" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Cari kecamatan atau kota">
   </form>
-  <button id="gps-btn" type="button" class="tinted">Pakai lokasiku sekarang</button>
+  <div id="place-pick">
+    <div id="pin-box" class="pin-box track-map">
+      <div id="pin-map" class="pin-map"></div>
+      <svg class="pin" aria-hidden="true" viewBox="0 0 36 46"><path d="M18 45C10 34 3 27 3 17.500a15 15 0 0 1 30 0C33 27 26 34 18 45Z" fill="currentColor" stroke="#fff" stroke-width="2.500"/><circle cx="18" cy="17.500" r="5.500" fill="#fff"/></svg>
+      <button id="gps-btn" type="button" class="open-3d glass"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.500" fill="currentColor"/></svg>Lokasiku sekarang</button>
+    </div>
+  </div>
   <p id="place-status" class="note" role="status"></p>
-  <h3 id="place-list-title" hidden>Terakhir dicari</h3>
-  <ul id="place-results" class="group"></ul>
+  <div id="place-use">
+    <button id="fix-forget" type="button" class="link" hidden>Hapus koreksi ini</button>
+    <label id="fix-row" class="row check fix-row" hidden><span>Aku memang di pin ini. Ingat di perangkat ini.</span><input type="checkbox" id="fix-keep" role="switch"></label>
+    <button id="pin-use" type="button" class="primary">Pakai titik ini</button>
+  </div>
+  <h3 id="place-list-title" hidden>Terakhir dipakai</h3>
+  <ul id="place-results" class="group places"></ul>
+  <div id="place-more">
+    <h3>Kecamatan di sekitar pin</h3>
+    <ul id="area-list" class="group places"></ul>
+    <h3>Kota</h3>
+    <ul id="city-list" class="chips"></ul>
+  </div>
 </dialog>
 
 <dialog id="spot-sheet" class="sheet" aria-labelledby="spot-name">

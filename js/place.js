@@ -1,13 +1,16 @@
 // Nama daerah dari koordinat GPS atau titik di peta. Data OpenStreetMap lewat Nominatim.
+// Nama yang dipakai kota dan kabupaten sekaligus. Yang kabupaten diberi tanda supaya tidak tertukar.
+const TWIN = /^(Kabupaten|Kab\.) (Tangerang|Serang|Bogor|Bekasi|Bandung|Cirebon|Sukabumi|Tasikmalaya|Semarang|Magelang|Pekalongan|Tegal|Blitar|Kediri|Madiun|Malang|Mojokerto|Pasuruan|Probolinggo)$/;
 const clean = (s = '') => s.replace(/^(Kota Administrasi|Kota|Kabupaten) /, '').trim();
 
 // Kecamatan dulu, lalu kota atau kabupaten: "Coblong, Bandung".
 export function nameOf(a = {}) {
   const jakarta = /Ibukota/i.test(a.city ?? a.state ?? '');
   const city = clean((jakarta && a.city_district) || (jakarta ? 'Jakarta' : a.city ?? a.county ?? a.region ?? a.town ?? a.state));
+  const twin = !jakarta && !a.city && TWIN.exec(a.county ?? '');
   const area = [a.district, a.municipality, jakarta ? null : a.city_district, a.suburb, a.town, a.village, a.hamlet]
     .map((v) => v && clean(v)).find((v) => v && v !== city);
-  return [area, city].filter(Boolean).join(', ');
+  return [area, twin ? `Kab. ${twin[2]}` : city].filter(Boolean).join(', ');
 }
 
 let last = 0;

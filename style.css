@@ -131,10 +131,11 @@ legend { font-weight: 600; padding: 0; margin-bottom: 8px; }
 /* Daftar berkelompok */
 .group { background: var(--cell); border-radius: 28px; overflow: hidden; }
 .group:empty { display: none; }
-#place-results button { position: relative; width: 100%; padding: 11px 16px; text-align: left; background: none; border: 0; }
-#place-results button:active { background: var(--fill); }
-#place-results :focus-visible { outline-offset: -3px; border-radius: 22px; }
-#place-results li + li button::before, .detail div + div::before, .streets li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--separator); }
+#place-more[hidden], #place-pick[hidden], #place-use[hidden] { display: none; }
+.places button { position: relative; width: 100%; padding: 11px 16px; text-align: left; background: none; border: 0; }
+.places button:active { background: var(--fill); }
+.places :focus-visible { outline-offset: -3px; border-radius: 22px; }
+.places li + li button::before, .detail div + div::before, .streets li + li::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--separator); }
 
 .section { margin: 32px 0 10px; }
 
@@ -475,7 +476,7 @@ footer p { max-width: 80ch; }
 
 @media (hover: hover) {
   .primary:hover, .secondary:hover, .tinted:hover { opacity: .9; }
-  .route-head:hover, .spot-row:hover, #place-results button:hover { background: var(--fill); }
+  .route-head:hover, .spot-row:hover, .places button:hover { background: var(--fill); }
 }
 @media (max-width: 349px) { .actions { grid-template-columns: 1fr; } }
 @media (min-width: 600px) {
@@ -531,3 +532,22 @@ footer p { max-width: 80ch; }
   .hero-in { padding-top: 52px; padding-bottom: 16px; }
   .hero-act { margin-top: 12px; }
 }
+
+/* Memilih lokasi: pin diam di tengah, petanya yang digeser. */
+.pin-box { position: relative; height: clamp(220px, 36vh, 330px); margin-top: 12px; border-radius: 28px; overflow: hidden; isolation: isolate; background: var(--fill); }
+.pin-map { position: absolute; inset: 0; }
+.pin { position: absolute; z-index: 1; left: 50%; top: 50%; width: 36px; height: 46px; margin: -45px 0 0 -18px; color: var(--brand); filter: drop-shadow(0 3px 4px rgb(0 0 0 / .3)); pointer-events: none; transition: translate 240ms var(--ease); }
+.moving .pin { translate: 0 -9px; }
+.pin-box.off { display: none; }
+.pin-box .open-3d { top: 10px; color: var(--label); }
+#place-status { margin: 12px 4px 0; }
+#place-use { display: grid; gap: 10px; margin-top: 12px; }
+#fix-forget { justify-self: start; min-height: 44px; padding: 0 4px; font-weight: 600; }
+.fix-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; padding: 8px 16px; border-radius: 28px; background: var(--cell); }
+.fix-row[hidden] { display: none; }
+.places button { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.places button span { min-width: 0; }
+.places small { display: block; font-size: .824rem; color: var(--label-2); }
+.places em { flex: none; font-style: normal; font-size: .824rem; color: var(--label-2); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+.chips button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 22px; background: var(--fill); font-weight: 500; }

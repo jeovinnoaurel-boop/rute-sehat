@@ -11,6 +11,7 @@ import { photosAlong, photoOf } from './photos.js';
 import { SHAPES } from './spot-shapes.js';
 import { aqiInfo, createMeter } from './air.js';
 import { nameAt } from './place.js';
+import { CITIES, GUESS, areasNear, circle, correct, forget, loadAreas, locate, remember, searchAreas } from './locate.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'rute-sehat';
@@ -428,8 +429,9 @@ function togglePlace(open) {
   if (sheet.open) return;
   $('place-input').value = '';
   $('place-status').textContent = '';
-  showRecent();
   sheet.showModal();
+  sheet.scrollTop = 0;
+  openPin();
 }
 
 const coordText = ({ lat, lon }) => `${num(Math.abs(lat), 3)}° ${lat < 0 ? 'LS' : 'LU'}, ${num(Math.abs(lon), 3)}° ${lon < 0 ? 'BB' : 'BT'}`;
@@ -464,18 +466,50 @@ function showPlaceName() {
 }
 addEventListener('online', () => { if (!state.place.name) showPlaceName(); });
 
-// Kalau lokasi dipilih lewat GPS dan izinnya sudah ada, ikuti posisi terbaru saat app dibuka lagi.
+// Posisi perangkat yang sebenarnya, digambar sebagai titik biru.
+let me = null;
+function setMe(fix) {
+  me = correct(fix, load('betul') ?? []);
+  for (const m of [map, pinMap]) drawMe(m);
+  return me;
+}
+function drawMe(m) {
+  if (!me || !m?.styled) return;
+  const point = (type, coordinates, kind) => ({ type: 'Feature', properties: { kind }, geometry: { type, coordinates } });
+  const data = { type: 'FeatureCollection', features: [point('Polygon', [circle(me, Math.max(me.accuracy, 1))], 'area'), point('Point', [me.lon, me.lat], 'dot')] };
+  if (m.getSource('me')) { m.getSource('me').setData(data); return; }
+  m.addSource('me', { type: 'geojson', data });
+  m.addLayer({ id: 'me-area', type: 'fill', source: 'me', filter: ['==', ['get', 'kind'], 'area'], paint: { 'fill-color': '#0a84ff', 'fill-opacity': 0.16, 'fill-outline-color': '#0a84ff' } });
+  m.addLayer({ id: 'me-dot', type: 'circle', source: 'me', filter: ['==', ['get', 'kind'], 'dot'], paint: { 'circle-radius': 8, 'circle-color': '#0a84ff', 'circle-stroke-width': 3, 'circle-stroke-color': '#fff' } });
+}
+const allowed = async () => { try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; } };
+
+// Kalau izinnya sudah ada, posisi terbaru diikuti saat app dibuka lagi.
 let gpsAt = Date.now();
 async function followGps() {
-  if (!state.place.gps || document.hidden || state.routes.length || !$('busy').hidden) return;
-  try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return; } catch { return; }
+  if (document.hidden || !navigator.geolocation || !(await allowed())) return;
   gpsAt = Date.now();
-  navigator.geolocation.getCurrentPosition(({ coords }) => {
-    if (!state.place.gps || state.routes.length || !$('busy').hidden) return;
-    if (distance([coords.longitude, coords.latitude], [state.place.lon, state.place.lat]) > 300) setPlace({ name: null, gps: true, lat: coords.latitude, lon: coords.longitude });
-  }, () => {}, { maximumAge: 60000, timeout: 12000 });
+  let fix = null;
+  try { fix = setMe(await locate(setMe)); } catch { return; }
+  if (!state.place.gps || state.routes.length || !$('busy').hidden || $('place-sheet').open) return;
+  // Tebakan yang meleset jauh tidak boleh mengganti lokasi yang sudah dipilih.
+  if (fix.accuracy <= 1000 && distance([fix.lon, fix.lat], [state.place.lon, state.place.lat]) > Math.max(300, fix.accuracy)) setPlace({ name: null, gps: true, lat: fix.lat, lon: fix.lon });
+  if (fix.accuracy > GUESS && !load('tahu-tebakan')) {
+    save('tahu-tebakan', true);
+    showToast('Lokasimu ditebak dari Wi-Fi, jadi bisa salah tempat.', 'Cek titiknya', () => togglePlace(true));
+  }
 }
 document.addEventListener('visibilitychange', () => { if (Date.now() - gpsAt > 5 * 6e4) followGps(); });
+
+let toastEnd = 0;
+function showToast(text, label, act, ms = 15000) {
+  const go = el('button', { type: 'button', textContent: label });
+  go.addEventListener('click', () => { $('toast').hidden = true; act(); });
+  $('toast').replaceChildren(el('span', { textContent: text }), go);
+  $('toast').hidden = false;
+  clearTimeout(toastEnd);
+  toastEnd = setTimeout(() => { $('toast').hidden = true; }, ms);
+}
 
 function setPlace(place, { fly = true } = {}) {
   state.place = place;
@@ -489,20 +523,142 @@ function setPlace(place, { fly = true } = {}) {
   loadSpots();
 }
 
+// Satu baris pilihan: nama, keterangan kecil, dan jaraknya kalau ada.
+function choose(r) {
+  if (r.name) save('recent', [{ name: r.name, label: r.label ?? r.name, lat: r.lat, lon: r.lon }, ...(load('recent') ?? []).filter((x) => x.name !== r.name)].slice(0, 4));
+  togglePlace(false);
+  setPlace({ name: r.name, lat: r.lat, lon: r.lon, ...(r.gps ? { gps: true } : {}) });
+}
 const placeRow = (r) => {
-  const b = el('button', { type: 'button', textContent: r.label });
-  b.addEventListener('click', () => {
-    save('recent', [r, ...(load('recent') ?? []).filter((x) => x.label !== r.label)].slice(0, 4));
-    togglePlace(false);
-    setPlace({ name: r.name, lat: r.lat, lon: r.lon });
-  });
+  const [head, ...rest] = (r.label ?? r.name).split(', ');
+  const b = el('button', { type: 'button' }, el('span', { textContent: head }, ...(rest.length ? [el('small', { textContent: rest.join(', ') })] : [])), ...(r.meters >= 100 ? [el('em', { textContent: km(r.meters) })] : []));
+  b.addEventListener('click', () => choose(r));
   return el('li', {}, b);
 };
+const areaRow = (a) => placeRow({ name: `${a.name}, ${a.city}`, lat: a.lat, lon: a.lon, meters: a.meters });
 function showRecent() {
   const recent = load('recent') ?? [];
   $('place-list-title').hidden = !recent.length;
   $('place-results').replaceChildren(...recent.map(placeRow));
+  for (const id of ['place-pick', 'place-use', 'place-more']) $(id).hidden = false;
 }
+$('city-list').replaceChildren(...CITIES.map((c) => {
+  const b = el('button', { type: 'button', textContent: c.name });
+  b.addEventListener('click', () => choose(c));
+  return el('li', {}, b);
+}));
+
+/* Pin di peta kecil. Petanya digeser, pinnya diam di tengah. */
+let pinMap = null;
+let pin = null;
+let pinJob = null;
+// Pin mengikuti bacaan GPS yang makin tepat, sampai orangnya menggeser peta sendiri.
+let chasing = false;
+const far = (a, b) => distance([a.lon, a.lat], [b.lon, b.lat]);
+
+function openPin() {
+  chasing = false;
+  $('fix-keep').checked = false;
+  showRecent();
+  movePin({ lat: state.place.lat, lon: state.place.lon, name: state.place.name });
+  tellFix();
+  // Peta disiapkan setelah sheet selesai naik supaya geraknya tidak tersendat.
+  setTimeout(() => { if ($('place-sheet').open) drawPin(); }, calmMotion() ? 0 : 420);
+  allowed().then((yes) => { if (yes && $('place-sheet').open) findMe(false); });
+}
+async function drawPin() {
+  const box = $('pin-box');
+  try {
+    if (!navigator.onLine) throw new Error('offline');
+    await library();
+    if (!$('place-sheet').open || pinMap) return;
+    const m = pinMap = new maplibregl.Map({ container: 'pin-map', style: mapStyle(), center: [pin.lon, pin.lat], zoom: 13, pitchWithRotate: false, dragRotate: false, maxPitch: 0, scrollZoom: { around: 'center' }, touchZoomRotate: { around: 'center' }, attributionControl: { compact: true } });
+    m.touchZoomRotate.disableRotation();
+    m.getCanvas().setAttribute('aria-label', 'Peta untuk memilih titik. Geser dengan tombol panah.');
+    m.once('load', () => $('pin-map').querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'));
+    m.on('style.load', () => { m.styled = true; tuneMap(m); drawMe(m); });
+    m.on('movestart', (e) => { box.classList.add('moving'); if (e.originalEvent) chasing = false; });
+    m.on('moveend', () => {
+      box.classList.remove('moving');
+      const { lat, lng } = m.getCenter();
+      if (far({ lat, lon: lng }, pin) < 5) return;
+      movePin({ lat, lon: lng, name: null });
+    });
+    showMe(false);
+  } catch { box.classList.add('off'); if (!$('place-status').textContent) $('place-status').textContent = 'Peta butuh internet. Pilih lokasi dari daftar di bawah.'; }
+}
+$('place-sheet').addEventListener('close', () => { pinJob?.abort(); pinMap?.remove(); pinMap = null; $('pin-box').classList.remove('off', 'moving'); });
+
+function movePin(next) {
+  pin = next;
+  pinJob?.abort();
+  const job = pinJob = new AbortController();
+  const label = (name) => { $('pin-use').textContent = name ? `Pakai ${name}` : 'Pakai titik ini'; };
+  label(pin.name);
+  tellFix();
+  loadAreas().then((list) => {
+    if (job.signal.aborted) return;
+    const near = areasNear(list, pin);
+    $('area-list').replaceChildren(...near.map(areaRow));
+    $('area-list').previousElementSibling.hidden = !near.length;
+  }).catch(() => { $('area-list').previousElementSibling.hidden = !$('area-list').children.length; });
+  if (pin.name) return;
+  const at = pin;
+  setTimeout(() => {
+    if (job.signal.aborted) return;
+    nameAt(at, job.signal).then((name) => { if (pin === at && name) { at.name = name; label(name); } }).catch(() => {});
+  }, 500);
+}
+
+// Tebakan dibuka lebih jauh supaya nama daerahnya terlihat dan pinnya mudah dibetulkan.
+const meZoom = () => (me.accuracy <= GUESS ? 15.5 : me.accuracy <= 2000 ? 12.5 : 10);
+const span = (v) => (v < 1000 ? `${num(Math.max(5, Math.round(v / 5) * 5))} m` : `${num(v / 1000, v < 10000 ? 1 : 0)} km`);
+function tellFix() {
+  const guess = me && !me.seen && me.accuracy > GUESS;
+  const moved = guess && far(me, pin) > 100;
+  $('fix-row').hidden = !moved;
+  if (!moved) $('fix-keep').checked = false;
+  $('fix-forget').hidden = !me?.seen;
+  if (!me) return;
+  $('place-status').textContent = me.seen ? 'Titik biru memakai posisi yang pernah kamu betulkan di perangkat ini.'
+    : !guess ? `Titik biru itu posisimu, akurat sekitar ${span(me.accuracy)}.${far(me, pin) > 3000 ? ` Jaraknya ${km(far(me, pin))} dari pin ini.` : ''}`
+      : `Titik biru itu tebakan dari Wi-Fi atau jaringan${me.accuracy > 1000 ? `, bisa meleset ${span(me.accuracy)}` : ''}. Kalau salah tempat, geser peta sampai pinnya pas.`;
+}
+function showMe(fly) {
+  if (!pinMap || !me) return;
+  drawMe(pinMap);
+  const to = { center: [me.lon, me.lat], zoom: meZoom() };
+  if (fly && !calmMotion()) pinMap.flyTo({ ...to, duration: 900 });
+  else if (fly || state.place.gps) pinMap.jumpTo(to);
+}
+async function findMe(fly) {
+  const status = $('place-status');
+  if (!navigator.geolocation) { status.textContent = 'Browser ini tidak mendukung lokasi.'; return; }
+  if (!me || fly) status.textContent = 'Mencari posisimu.';
+  if (fly) chasing = true;
+  const show = (fix) => {
+    setMe(fix);
+    if (!$('place-sheet').open) return;
+    if (chasing && far(me, pin) > 15) { if (pinMap) showMe(true); else movePin({ lat: me.lat, lon: me.lon, name: null }); }
+    tellFix();
+  };
+  try { show(await locate(show)); gpsAt = Date.now(); } catch (err) {
+    if (fly || !me) status.textContent = err.code === 1 ? 'Izin lokasi ditolak. Geser peta atau pilih dari daftar di bawah.' : 'Posisi tidak ditemukan. Geser peta atau pilih dari daftar di bawah.';
+  }
+}
+$('pin-use').addEventListener('click', () => {
+  if (!$('fix-row').hidden && $('fix-keep').checked) {
+    save('betul', remember(load('betul') ?? [], { lat: me.lat, lon: me.lon }, { lat: pin.lat, lon: pin.lon }));
+    setMe({ ...me });
+  }
+  choose({ name: pin.name, lat: pin.lat, lon: pin.lon, gps: Boolean(me) && far(me, pin) < 30 });
+});
+$('fix-forget').addEventListener('click', () => {
+  save('betul', forget(load('betul') ?? [], me.seen));
+  me = null;
+  $('fix-forget').hidden = true;
+  findMe(true);
+});
 
 $('place-btn').addEventListener('click', () => togglePlace(true));
 $('sheet-close').addEventListener('click', () => togglePlace(false));
@@ -569,34 +725,31 @@ async function searchPlace() {
   clearTimeout(typing);
   const query = $('place-input').value.trim();
   const status = $('place-status');
-  if (query.length < 2) { status.textContent = ''; showRecent(); return; }
-  status.textContent = 'Mencari lokasi.';
+  if (query.length < 2) { status.textContent = ''; showRecent(); tellFix(); return; }
   const current = () => query === $('place-input').value.trim();
+  for (const id of ['place-pick', 'place-use', 'place-more']) $(id).hidden = true;
+  $('place-list-title').hidden = true;
+  // Daftar kecamatan sudah ada di app, jadi langsung muncul. Sisanya dicari di internet.
+  const own = searchAreas(await loadAreas().catch(() => []), query, state.place);
+  if (!current()) return;
+  $('place-results').replaceChildren(...own.map(areaRow));
+  status.textContent = own.length ? '' : 'Mencari lokasi.';
   try {
     const { results = [] } = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=id&name=${encodeURIComponent(query)}`);
     if (!current()) return;
-    $('place-list-title').hidden = true;
-    status.textContent = results.length ? '' : `"${query}" tidak ditemukan. Coba nama kota yang lebih besar.`;
-    $('place-results').replaceChildren(...results.map((r) => placeRow({
+    const more = results.filter((x) => !own.some((o) => far(o, { lat: x.latitude, lon: x.longitude }) < 4000));
+    status.textContent = own.length + more.length ? '' : `"${query}" tidak ditemukan. Coba nama kota yang lebih besar.`;
+    $('place-results').append(...more.map((r) => placeRow({
       name: r.name, lat: r.latitude, lon: r.longitude,
       label: [r.name, r.admin2, r.admin1, r.country].filter((v, i, a) => v && a.indexOf(v) === i).join(', '),
     })));
   } catch {
-    if (current()) status.textContent = 'Pencarian gagal. Periksa koneksi, lalu coba lagi.';
+    if (current() && !own.length) status.textContent = 'Pencarian gagal. Periksa koneksi, lalu coba lagi.';
   }
 }
 $('place-input').addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(searchPlace, 300); });
 $('place-form').addEventListener('submit', (e) => { e.preventDefault(); $('place-input').blur(); searchPlace(); });
-$('gps-btn').addEventListener('click', () => {
-  const status = $('place-status');
-  if (!navigator.geolocation) { status.textContent = 'Browser ini tidak mendukung lokasi.'; return; }
-  status.textContent = 'Mencari posisimu.';
-  navigator.geolocation.getCurrentPosition(
-    ({ coords }) => { status.textContent = ''; togglePlace(false); gpsAt = Date.now(); setPlace({ name: null, gps: true, lat: coords.latitude, lon: coords.longitude }); },
-    (err) => { status.textContent = err.code === 1 ? 'Izin lokasi ditolak. Cari nama kota atau ketuk peta sebagai gantinya.' : 'Posisi tidak ditemukan. Coba lagi di tempat terbuka.'; },
-    { enableHighAccuracy: true, timeout: 12000 },
-  );
-});
+$('gps-btn').addEventListener('click', () => findMe(true));
 
 /* ---------- Tempat olahraga ---------- */
 
@@ -995,7 +1148,17 @@ function initMap() {
     return;
   }
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
-  map.addControl(new maplibregl.GeolocateControl({ trackUserLocation: true, positionOptions: { enableHighAccuracy: true } }));
+  // Titik birunya digambar sendiri supaya koreksi posisi ikut berlaku di sini.
+  map.addControl({
+    onAdd() {
+      const b = el('button', { type: 'button', className: 'maplibregl-ctrl-geolocate', title: 'Ke lokasiku' }, el('span', { className: 'maplibregl-ctrl-icon' }));
+      b.setAttribute('aria-label', 'Ke lokasiku');
+      b.addEventListener('click', goToMe);
+      this.node = el('div', { className: 'maplibregl-ctrl maplibregl-ctrl-group' }, b);
+      return this.node;
+    },
+    onRemove() { this.node.remove(); },
+  });
   map.on('click', (e) => {
     const r = 14;
     const hit = mapReady && map.queryRenderedFeatures([[e.point.x - r, e.point.y - r], [e.point.x + r, e.point.y + r]], { layers: ['spots'] })[0];
@@ -1003,7 +1166,7 @@ function initMap() {
     else setPlace({ name: null, lat: e.lngLat.lat, lon: e.lngLat.lng }, { fly: false });
   });
   // Peta ikut berganti saat perangkat berpindah terang atau gelap.
-  darkQuery.addEventListener('change', () => { dark = darkQuery.matches; mapReady = false; map.setStyle(mapStyle(), { diff: false }); });
+  darkQuery.addEventListener('change', () => { dark = darkQuery.matches; mapReady = map.styled = false; map.setStyle(mapStyle(), { diff: false }); });
   map.on('style.load', () => {
     $('map-status')?.remove();
     tuckCredit($('map'));
@@ -1017,10 +1180,17 @@ function initMap() {
     map.addSource('spots', { type: 'geojson', data: emptyLine() });
     map.addLayer({ id: 'spots', type: 'circle', source: 'spots', paint: { 'circle-radius': ['case', ['get', 'popular'], 8, 5], 'circle-color': dark ? '#6fdcb4' : '#0b7a5e', 'circle-stroke-width': ['case', ['get', 'popular'], 3, 2], 'circle-stroke-color': dark ? '#0d0f12' : '#fff' } });
     map.addLayer({ id: 'spot-names', type: 'symbol', source: 'spots', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.8], 'symbol-sort-key': ['get', 'i'] }, paint: { 'text-color': dark ? '#f3f4f6' : '#14161a', 'text-halo-color': dark ? '#0d0f12' : '#fff', 'text-halo-width': 2 } });
+    map.styled = true;
+    drawMe(map);
     mapReady = true;
     drawSpots();
     drawRoute();
   });
+}
+
+async function goToMe() {
+  const go = (fix) => { setMe(fix); map.easeTo({ center: [me.lon, me.lat], zoom: meZoom(), duration: calmMotion() ? 0 : 800 }); };
+  try { go(await locate(go)); } catch (err) { $('route-status').textContent = err.code === 1 ? 'Izin lokasi ditolak. Pilih titik awal lewat tombol lokasi di atas.' : 'Posisi tidak ditemukan. Coba lagi di tempat terbuka.'; }
 }
 
 // Air dan taman diberi warna supaya bentuk tempatnya terbaca, terutama di mode gelap.
@@ -1028,6 +1198,8 @@ function tuneMap(m) {
   const paint = dark ? { back: '#16191f', water: '#1d4460', park: '#1c3a30' } : { water: '#a9d3e8', park: '#d3e8d4' };
   for (const l of m.getStyle().layers) {
     if (l.type === 'background' && paint.back) m.setPaintProperty(l.id, 'background-color', paint.back);
+    else if (dark && l.type === 'line' && /^(highway|road)_(?!.*casing)/.test(l.id)) m.setPaintProperty(l.id, 'line-color', '#454d5a');
+    else if (dark && l.type === 'symbol' && /^(place|transportation_name)$/.test(l['source-layer'])) m.setPaintProperty(l.id, 'text-color', '#c8cdd6');
     else if (l.type === 'fill' && l['source-layer'] === 'water') m.setPaintProperty(l.id, 'fill-color', paint.water);
     else if (l.type === 'fill' && (l['source-layer'] === 'park' || /park|wood|grass/.test(l.id))) m.setPaintProperty(l.id, 'fill-color', paint.park);
   }
@@ -1484,12 +1656,8 @@ if ('serviceWorker' in navigator) {
   sw.register('sw.js').then((reg) => {
     const offer = () => {
       if (!reg.waiting || !sw.controller) return;
-      const go = el('button', { type: 'button', textContent: 'Muat ulang' });
-      go.addEventListener('click', () => reg.waiting?.postMessage('pakai'));
-      $('toast').replaceChildren(el('span', { textContent: 'Versi baru sudah siap.' }), go);
-      $('toast').hidden = false;
       // Kalau dibiarkan, versi barunya terpasang sendiri saat app dibuka lagi.
-      setTimeout(() => { $('toast').hidden = true; }, 15000);
+      showToast('Versi baru sudah siap.', 'Muat ulang', () => reg.waiting?.postMessage('pakai'));
     };
     // Versi baru bisa sudah mulai dipasang sebelum baris ini sempat jalan.
     const watch = () => reg.installing?.addEventListener('statechange', offer);
