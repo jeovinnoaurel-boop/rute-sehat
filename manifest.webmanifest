@@ -3,14 +3,21 @@
   "short_name": "Rute Sehat",
   "description": "Cari jam dan rute yang paling nyaman untuk olahraga di luar.",
   "lang": "id",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f2f2f7",
-  "theme_color": "#f2f2f7",
+  "orientation": "any",
+  "categories": ["health", "fitness", "navigation"],
+  "background_color": "#14597f",
+  "theme_color": "#14597f",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Cari rute", "url": "./#rute", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Tempat lari", "url": "./#tempat", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

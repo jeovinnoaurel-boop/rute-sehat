@@ -1,5 +1,5 @@
 // Meter AQI (skala AQI Amerika Serikat, US EPA).
-import { svg } from './figure.js';
+import { svg } from './svg.js';
 
 export const LEVELS = [
   [50, 'Baik', '#3fae5a', 'Aman untuk olahraga di luar.'],

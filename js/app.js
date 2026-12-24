@@ -2,7 +2,8 @@ import { ACTIVITIES, TIMES, grade, mergeHours, localNow } from './score.js';
 import { timeline, advise, causes, stakes, minutesTo } from './advice.js';
 import { along, distance, climbOf, repeatLap, stepsFor, streetsOf, toGpx } from './route.js';
 import { landAt, skyAt } from './sky.js';
-import { createFigure, svg } from './figure.js';
+import { svg } from './svg.js';
+import { artFor } from './art.js';
 import { createPerson } from './person.js';
 import { closeScene, GESTURES, library, openScene } from './scene.js';
 import { TYPES, loadSpotData, around, nearest, pickSpots, searchSpots, lapsFor, verdict, hoursText, parksNear } from './spots.js';
@@ -48,6 +49,16 @@ const savePrefs = () => save('prefs', { place: state.place, activity: state.acti
 const jam = (h) => `${String(h).padStart(2, '0')}.00`;
 const num = (v, digits = 0) => v.toLocaleString('id-ID', { maximumFractionDigits: digits });
 const known = (v) => typeof v === 'number';
+const EASE = 'cubic-bezier(.32, .72, 0, 1)';
+const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const calmMotion = () => calmQuery.matches;
+
+// Teks yang berganti muncul lembut di tempatnya.
+function swap(node, text, delay = 0) {
+  if (node.textContent === text) return;
+  node.textContent = text;
+  if (!calmMotion() && node.offsetParent) node.animate([{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'none' }], { duration: 560, delay, easing: EASE, fill: 'backwards' });
+}
 const dayName = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('id-ID', { weekday: 'long', timeZone: 'UTC' });
 
 // Bangun ulang hanya jika pilihannya berubah, supaya penanda bisa meluncur.
@@ -69,7 +80,7 @@ function radios(id, options, current, onPick) {
     } };
     inputs.forEach((n, i) => n.addEventListener('change', () => { g.place(); g.onPick(options[i][0]); }));
     $(id).append(seg);
-    new ResizeObserver(() => g.place()).observe(seg);
+    new ResizeObserver(() => { thumb.style.transition = 'none'; g.place(); void thumb.offsetWidth; thumb.style.transition = ''; }).observe(seg);
   }
   g.onPick = onPick;
   options.forEach(([value], i) => { g.inputs[i].checked = value === current; });
@@ -156,10 +167,9 @@ function renderWhen() {
 // Pemandangan di halaman depan mengikuti aktivitas, jam, dan cuaca sekarang.
 const person = createPerson($('person'), $('stage'));
 if (person) {
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let paused = false;
-  const still = () => { $('person-pause').hidden = calm.matches; person.calm(() => calm.matches); };
-  calm.addEventListener('change', still);
+  const still = () => { $('person-pause').hidden = calmMotion(); person.calm(calmMotion); };
+  calmQuery.addEventListener('change', still);
   person.set(state.activity);
   still();
   $('person-pause').addEventListener('click', () => {
@@ -169,13 +179,15 @@ if (person) {
     $('person-pause').querySelector('path').setAttribute('d', paused ? 'M8 5v14l11-7z' : 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z');
   });
   // Kamera mengitari orangnya selama halaman digulir.
-  addEventListener('scroll', () => { if (current === 'jam' && !calm.matches) person.orbit(Math.min(1, Math.max(0, scrollY / innerHeight))); }, { passive: true });
+  addEventListener('scroll', () => { if (current === 'jam' && !calmMotion()) person.orbit(Math.min(1, Math.max(0, scrollY / innerHeight))); }, { passive: true });
+  $('stage').addEventListener('click', (e) => { if (!e.target.closest('button')) person.cheer(); });
 } else $('person').hidden = true;
 
 const dayWord = (h) => (h.date === view.now.date ? '' : 'besok ');
 const at = (h) => `${dayWord(h)}jam ${jam(h.hour)}`;
 
 let skyTop = '#14597f';
+let weather = null;
 const rgb = (c) => `rgb(${c.map(Math.round).join(' ')})`;
 function paint(hour, wet, cloud = 0, rain = 0) {
   const [[top, low], [land, foot]] = [skyAt(hour, wet), landAt(hour, wet)];
@@ -183,7 +195,9 @@ function paint(hour, wet, cloud = 0, rain = 0) {
   Object.entries({ top, low, land, foot }).forEach(([k, c]) => css.setProperty(`--sky-${k}`, rgb(c)));
   skyTop = `#${top.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   if (current === 'jam') tint();
-  person?.light(hour, { top, low, land, foot, cloud, rain });
+  weather = [hour, { top, low, land, foot, cloud, rain }];
+  person?.light(...weather);
+  busyPerson?.light(...weather);
 }
 
 function countdown(min) {
@@ -208,15 +222,15 @@ function renderAnswer() {
     inside: ['Olahraga di dalam dulu', `${blocked}. Sampai besok belum ada jam yang nyaman di luar.`],
   }[mode];
   $('now').textContent = `Sekarang ${String(now.hour).padStart(2, '0')}.${String(now.minute).padStart(2, '0')}`;
-  $('headline').textContent = text[0];
+  swap($('headline'), text[0]);
   const old = state.stale ? ` Kamu sedang offline, ini data dari ${new Date(state.forecast.savedAt).toLocaleString('id-ID', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : '';
-  $('reason').textContent = text[1] + old;
+  swap($('reason'), text[1] + old, 60);
 
   // Batas waktu hanya muncul kalau datanya memang menunjukkan ada batas.
   const limit = end ? `Mulai sebelum jam ${jam(end.hour)}. Setelah itu ${causes(end, 1)[0] ?? 'kurang nyaman'}.` : '';
   const wait = mode === 'wait' ? `${cap(countdown(minutesTo(pick, now)))}. ` : '';
-  $('deadline').textContent = (wait + limit).trim();
   $('deadline').hidden = !(wait + limit);
+  swap($('deadline'), (wait + limit).trim(), 120);
   $('go').hidden = mode === 'inside';
   $('go').textContent = goText();
   $('retry').hidden = true;
@@ -258,9 +272,12 @@ function renderHours() {
     const icon = iconOf(h);
     const art = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
     art.innerHTML = ICONS[icon];
+    const level = el('i', { className: 'level' }, el('b'));
+    level.style.setProperty('--v', Math.max(0.08, h.comfort / 100));
+    level.style.setProperty('--i', Math.min(i, 14));
     const b = el('button', { type: 'button', className: `hour ${LEVEL[g]}${h === star ? ' best' : ''}` },
       el('b', { textContent: isNow ? 'Kini' : jam(h.hour) }), art, el('span', { textContent: known(h.feels) ? `${num(h.feels)}°` : '–' }),
-      el('em', { textContent: h === star ? 'Terbaik' : SHORT[g] }));
+      level, el('em', { textContent: h === star ? 'Terbaik' : SHORT[g] }));
     b.setAttribute('aria-pressed', h === on);
     b.setAttribute('aria-label', `${isNow ? 'Sekarang' : cap(at(h))}, ${g.toLowerCase()}${h === star ? ', waktu yang disarankan' : ''}, ${SKY_NAME[icon]}${known(h.feels) ? `, terasa ${num(h.feels)} derajat` : ''}`);
     b.addEventListener('click', () => {
@@ -272,6 +289,9 @@ function renderHours() {
   });
   box.replaceChildren(...rows);
 }
+
+// Batangnya tumbuh saat pertama kali terlihat.
+new IntersectionObserver(([e], seen) => { if (e.isIntersecting) { $('hours').classList.add('in'); seen.disconnect(); } }, { threshold: 0.4 }).observe($('hours'));
 
 const step = (v, table) => table.find(([max]) => v <= max)[1];
 function renderPicked() {
@@ -486,27 +506,61 @@ function showRecent() {
 
 $('place-btn').addEventListener('click', () => togglePlace(true));
 $('sheet-close').addEventListener('click', () => togglePlace(false));
-// Kepala sheet bisa ditarik ke bawah untuk menutup. Tombol Tutup dan Esc tetap ada.
+// Sheet bisa ditarik ke bawah untuk menutup, dari kepalanya atau dari isinya saat sudah di paling atas.
+const wide = matchMedia('(min-width: 900px)');
 for (const sheet of document.querySelectorAll('.sheet')) {
-  sheet.addEventListener('click', (e) => { if (e.target === sheet && e.clientY < sheet.getBoundingClientRect().top) sheet.close(); });
-  const head = sheet.querySelector('.sheet-head');
-  let from = null;
-  const end = (e) => {
-    if (from === null) return;
-    const far = e.type === 'pointerup' && e.clientY - from > 90;
-    from = null;
-    sheet.style.translate = sheet.style.transition = '';
-    if (far) sheet.close();
-  };
-  head.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    from = e.clientY;
-    head.setPointerCapture(e.pointerId);
-    sheet.style.transition = 'none';
+  sheet.addEventListener('click', (e) => {
+    const r = sheet.getBoundingClientRect();
+    if (e.target === sheet && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) sheet.close();
   });
-  head.addEventListener('pointermove', (e) => { if (from !== null) sheet.style.translate = `0 ${Math.max(0, e.clientY - from)}px`; });
-  head.addEventListener('pointerup', end);
-  head.addEventListener('pointercancel', end);
+  let drag = null;
+  // Kecepatan memakai waktu jarinya bergerak, bukan waktu event-nya sempat diproses.
+  const pull = (y, at) => {
+    drag ??= { from: y, trail: [] };
+    const dy = Math.max(0, y - drag.from);
+    drag.trail = [...drag.trail.filter((p) => at - p.at < 100), { dy, at }];
+    sheet.style.transition = 'none';
+    sheet.style.translate = `0 ${dy}px`;
+  };
+  const drop = (closing, at) => {
+    if (!drag) return;
+    const { trail } = drag;
+    const [first, last] = [trail[0], trail.at(-1)];
+    // Jari yang sudah berhenti sebelum diangkat bukan jentikan.
+    const speed = at - last.at > 80 ? 0 : (last.dy - first.dy) / Math.max(16, last.at - first.at);
+    drag = null;
+    sheet.style.translate = sheet.style.transition = '';
+    // Yang dinilai titik berhentinya nanti: jarak tarikan ditambah sisa lajunya.
+    if (closing && last.dy > 24 && last.dy + speed * 200 > 130) sheet.close();
+  };
+  const head = sheet.querySelector('.sheet-head');
+  head.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || wide.matches) return;
+    head.setPointerCapture(e.pointerId);
+    pull(e.clientY, e.timeStamp);
+  });
+  head.addEventListener('pointermove', (e) => { if (drag) pull(e.clientY, e.timeStamp); });
+  head.addEventListener('pointerup', (e) => drop(true, e.timeStamp));
+  head.addEventListener('pointercancel', (e) => drop(false, e.timeStamp));
+  let touch = null;
+  sheet.addEventListener('touchstart', (e) => {
+    const free = e.touches.length === 1 && !wide.matches && sheet.scrollTop <= 0 && !e.target.closest('.sheet-head, .track-map, input');
+    touch = free ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!touch) return;
+    const { clientX: x, clientY: y } = e.touches[0];
+    if (!drag) {
+      const [dx, dy] = [Math.abs(x - touch.x), y - touch.y];
+      if (dx < 3 && Math.abs(dy) < 3) return;
+      if (dy <= dx || !e.cancelable) { touch = null; return; }
+    }
+    e.preventDefault();
+    pull(y, e.timeStamp);
+  }, { passive: false });
+  const lift = (e) => { if (touch) drop(e.type === 'touchend', e.timeStamp); touch = null; };
+  sheet.addEventListener('touchend', lift);
+  sheet.addEventListener('touchcancel', lift);
 }
 
 // Pencarian berjalan sambil mengetik.
@@ -603,23 +657,16 @@ function shapeOf(coords) {
   return svg('svg', { class: 'shape', viewBox: '0 0 100 100', 'aria-hidden': 'true' }, svg('path', { d: `M${d}`, pathLength: 1 }));
 }
 
-// Sampul: foto kalau ada, lalu bentuk trek aslinya, terakhir gambar bukit.
-function hillsFor(name) {
-  const n = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
-  const hill = (y, wave, shift) => `M0 180V${y}${Array.from({ length: 33 }, (_, i) => `L${i * 10} ${(y - Math.sin(i / 5 + shift) * wave).toFixed(1)}`).join('')}V180Z`;
-  return svg('svg', { viewBox: '0 0 320 180', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' },
-    svg('circle', { cx: 60 + (n % 200), cy: 46 + (n % 22), r: 20, fill: '#ffe08a' }),
-    svg('path', { d: hill(98, 14, n), fill: '#5aa39c' }), svg('path', { d: hill(120, 12, n * 1.7), fill: '#2b7a6b' }), svg('path', { d: hill(146, 9, n * 2.3), fill: '#0d4a3d' }));
-}
-
-function cover(s) {
+// Sampul: foto kalau ada, lalu bentuk trek aslinya, terakhir gambar menurut jenis tempatnya.
+function cover(s, small = false) {
   const shape = SHAPES[s.key];
-  const box = el('span', { className: `cover${shape ? ' traced' : ''}` }, shape ? shapeOf(shape) : hillsFor(s.name));
+  const box = el('span', { className: `cover${shape ? ' traced' : ''}${small ? ' small' : ''}` }, shape ? shapeOf(shape) : artFor(s));
   if (s.photo) {
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
     img.addEventListener('load', () => img.classList.add('in'));
     img.addEventListener('error', () => { img.remove(); box.closest('li, .sheet')?.querySelector('.credit')?.remove(); });
-    img.src = s.photo.src;
+    // Wikimedia menyediakan ukuran kecil, cukup untuk gambar di baris daftar.
+    img.src = small ? s.photo.src.replace(/\/\d+px-/, '/250px-') : s.photo.src;
     box.append(img);
   }
   return box;
@@ -634,7 +681,7 @@ const isSaved = (s) => saved().some((x) => x.key === s.key);
 // Fakta singkat yang membantu memilih: jarak, lalu yang paling berguna untuk lari.
 function spotFacts(s) {
   const loop = s.lap ? `lintasan ${num(s.lap)} m` : s.track ? 'ada lintasan lari' : s.path >= 300 ? `jalur ${km(s.path)}` : s.loop >= 200 ? `keliling ${km(s.loop)}` : '';
-  return [cap(s.kind), known(s.meters) && km(s.meters), loop].filter(Boolean).join(', ');
+  return [cap(s.kind), known(s.meters) && (s.meters < 100 ? 'di titik awalmu' : km(s.meters)), loop].filter(Boolean).join(', ');
 }
 
 const PAGE = 20;
@@ -671,14 +718,15 @@ function renderSpots() {
   }));
   $('more-title').hidden = !cards.length || !rest.length;
   $('spot-rows').replaceChildren(...rest.slice(0, shown).map(spotRow));
+  [...$('spot-rows').children].slice(0, PAGE).forEach((li, i) => li.style.setProperty('--i', i));
   $('spot-more').hidden = rest.length <= shown;
   $('spot-more').textContent = `Tampilkan ${Math.min(PAGE, rest.length - shown)} lagi`;
 }
 
 function spotRow(s) {
-  const b = el('button', { type: 'button', className: 'spot-row' },
-    el('span', { className: 'spot-text' }, el('strong', { textContent: s.name }), el('span', { textContent: [spotFacts(s), $('spot-search').value.trim() && s.city].filter(Boolean).join(', ') })),
-    el('span', { className: `tag${s.popular ? ' hot' : ''}`, textContent: s.popular ? 'Populer' : s.score >= 28 ? verdict(s) : '' }));
+  const b = el('button', { type: 'button', className: 'spot-row' }, cover(s, true),
+    el('span', { className: 'spot-text' }, el('strong', { textContent: s.name }), el('span', { textContent: [spotFacts(s), $('spot-search').value.trim() && s.city].filter(Boolean).join(', ') }),
+      ...(s.popular || s.score >= 28 ? [el('span', { className: 'tag', textContent: s.popular ? 'Populer' : verdict(s) })] : [])));
   const arrow = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'm9 5 7 7-7 7' }));
   b.append(arrow);
   b.addEventListener('click', () => openSpot(s));
@@ -716,11 +764,11 @@ function openSpot(s) {
   const album = el('div', { className: 'photo-strip' });
   const fill = () => { if (s.photos?.length) album.replaceChildren(...shots(s.photos, s.photos.length > 1 ? `${s.photos.length} foto` : 'Foto')); };
   fill();
-  const parts = [album, el('p', { className: 'spot-sub', textContent: [cap(s.kind), s.city, known(s.meters) && `${km(s.meters)} dari titik awalmu`].filter(Boolean).join(', ') })];
+  const parts = [album, el('p', { className: 'spot-sub', textContent: [cap(s.kind), s.city, known(s.meters) && (s.meters < 100 ? 'di titik awalmu' : `${km(s.meters)} dari titik awalmu`)].filter(Boolean).join(', ') })];
   if (s.note) parts.push(el('p', { textContent: s.note }));
   // Prakiraan hanya berlaku di sekitar lokasi yang dipilih.
   const best = view && known(s.meters) && s.meters < 25000 && view.advice;
-  if (best && best.mode !== 'inside' && (best.pick || best.mode === 'go')) parts.push(el('p', { className: 'spot-when' }, el('strong', { textContent: best.mode === 'go' ? 'Sekarang waktunya bagus' : `Paling enak ${at(best.pick)}` }), best.end ? ` Mulai sebelum jam ${jam(best.end.hour)}.` : ''));
+  if (best && best.mode !== 'inside' && (best.pick || best.mode === 'go')) parts.push(el('p', { className: 'spot-when' }, el('strong', { textContent: best.mode === 'go' ? 'Sekarang waktunya bagus' : `Paling enak ${at(best.pick)}` }), best.end ? `, mulai sebelum jam ${jam(best.end.hour)}.` : '.'));
   parts.push(trackBox(s), el('div', { className: 'actions' }, way, keep));
   if (facts.length) parts.push(el('dl', { className: 'group facts-list' }, ...facts.map(([k, v, more]) => el('div', { className: more ? 'lap-fact' : '' }, el('dt', { textContent: k }), el('dd', { textContent: v }), ...(more ? [el('dd', { className: 'more', textContent: more })] : [])))));
   else parts.push(el('p', { className: 'note', textContent: 'Data peta belum mencatat ukuran dan fasilitas tempat ini.' }));
@@ -823,6 +871,9 @@ function trackBox(s) {
   return box;
 }
 
+// Kredit peta terbuka dulu, lalu mengecil jadi tombol i supaya garis rutenya tidak tertutup.
+const tuckCredit = (node) => setTimeout(() => node.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'), 5000);
+
 async function drawTrack(node, s, lines, signal) {
   await library();
   if (signal.aborted) return;
@@ -831,8 +882,7 @@ async function drawTrack(node, s, lines, signal) {
   for (const c of lines.flat()) box.extend(c);
   const m = trackMap = new maplibregl.Map({ container: node, style: mapStyle(), bounds: box, fitBoundsOptions: { padding: { top: 28, right: 32, bottom: 60, left: 32 }, maxZoom: 16.5 }, cooperativeGestures: true, pitchWithRotate: false, dragRotate: false, maxPitch: 0, attributionControl: { compact: true }, locale: GESTURES });
   m.touchZoomRotate.disableRotation();
-  // Kredit peta terbuka dulu, lalu mengecil jadi tombol i supaya trek tidak tertutup.
-  setTimeout(() => node.querySelector('.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show'), 5000);
+  tuckCredit(node);
   await new Promise((done, fail) => { m.once('style.load', done); m.once('error', fail); });
   if (signal.aborted || trackMap !== m) return;
   tuneMap(m);
@@ -857,20 +907,30 @@ function showTrack({ place, lap, count }) {
   taken = r;
   state.routes = [r];
   state.route = 0;
-  $('route-status').textContent = `Trek ini rutemu sekarang: ${num(count)} putaran di ${place.name}. Ganti jarak, kegiatan, atau titik awal kalau mau rute lain.`;
-  $('make').textContent = 'Cari rute lain';
+  $('route-status').textContent = `Trek ini rutemu sekarang, ${num(count)} putaran.`;
+  planOpen = false;
+  scrolled.rute = 0;
   if (view) renderWhen();
   renderRoutes();
   addClimb(r).then(() => { if (state.routes[0] === r) renderRoutes(); }).catch(() => {});
 }
 
 $('spot-type').append(...Object.entries(TYPES).map(([value, t]) => el('option', { value, textContent: t.label })));
-const freshList = () => { shown = PAGE; renderSpots(); };
+// Daftar yang berganti masuk berurutan.
+const freshList = () => {
+  shown = PAGE;
+  renderSpots();
+  const box = $('spot-rows');
+  box.classList.remove('fresh');
+  void box.offsetWidth;
+  box.classList.add('fresh');
+};
 $('spot-type').addEventListener('change', freshList);
 $('spot-sort').addEventListener('change', freshList);
 $('spot-more').addEventListener('click', () => {
   const from = shown;
   shown += PAGE;
+  $('spot-rows').classList.remove('fresh');
   renderSpots();
   $('spot-rows').children[from]?.firstChild.focus({ preventScroll: true });
 });
@@ -909,8 +969,6 @@ let lineFrame = 0;
 const darkQuery = matchMedia('(prefers-color-scheme: dark)');
 let dark = darkQuery.matches;
 const mapStyle = () => `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'positron'}`;
-const EASE = 'cubic-bezier(.32, .72, 0, 1)';
-const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function initMap() {
   if (!window.maplibregl) {
@@ -948,6 +1006,7 @@ function initMap() {
   darkQuery.addEventListener('change', () => { dark = darkQuery.matches; mapReady = false; map.setStyle(mapStyle(), { diff: false }); });
   map.on('style.load', () => {
     $('map-status')?.remove();
+    tuckCredit($('map'));
     marker?.remove();
     marker = new maplibregl.Marker({ color: dark ? '#f3f4f6' : '#14161a' }).setLngLat([state.place.lon, state.place.lat]).addTo(map);
     tuneMap(map);
@@ -1012,8 +1071,9 @@ function clearRoutes() {
   state.routes = [];
   state.route = 0;
   $('route-status').textContent = '';
+  planOpen = false;
+  if (current !== 'rute') scrolled.rute = 0;
   setBusy(false);
-  $('make').textContent = 'Cari rute';
   renderRoutes();
 }
 
@@ -1070,6 +1130,8 @@ function shots(photos, title) {
   return [el('h3', { textContent: title }), el('div', { className: 'shots', tabIndex: 0, role: 'group', ariaLabel: title }, ...photos.map((p) => {
     const img = el('img', { src: p.src, alt: p.caption ?? title, loading: 'lazy', decoding: 'async' });
     const fig = el('figure', {}, img, el('figcaption', {}, ...(p.caption ? [el('b', { textContent: p.caption })] : []), ...credit(p)));
+    img.addEventListener('load', () => img.classList.add('in'));
+    if (img.complete && img.naturalWidth) img.classList.add('in');
     img.addEventListener('error', () => fig.remove());
     return fig;
   }))];
@@ -1144,7 +1206,7 @@ function renderRoutes() {
     });
     const li = el('li', {}, head);
     if (on) {
-      const play = el('button', { type: 'button', className: 'primary play', textContent: 'Putar di peta' });
+      const play = el('button', { type: 'button', className: 'primary play' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: 'M8 5.500v13l10.500-6.500z' })), 'Putar di peta');
       play.addEventListener('click', () => playRoute(r));
       const gpx = el('button', { type: 'button', className: 'secondary', textContent: 'Simpan GPX' });
       gpx.addEventListener('click', () => saveGpx(r));
@@ -1160,26 +1222,52 @@ function renderRoutes() {
     return li;
   }));
   $('route-note').hidden = !state.routes.length;
+  foldPlan();
   drawRoute();
 }
 
-// Pelari di lintasan selama rute dicari.
-const busyFigure = createFigure();
-const busyLanes = svg('path', { stroke: '#fff', 'stroke-opacity': 0.4, 'stroke-width': 3, 'stroke-dasharray': '34 22' });
-let busyFrame = 0;
+// Setelah rutenya ada, formulirnya menyusut jadi satu baris supaya hasilnya langsung terlihat di bawah peta.
+let planOpen = false;
+function foldPlan() {
+  const busy = !$('busy').hidden;
+  const has = state.routes.length > 0;
+  const open = !busy && (!has || planOpen);
+  $('planner').hidden = !open;
+  $('plan-open').hidden = busy || open;
+  $('again').hidden = busy || open;
+  $('where').hidden = !open;
+  $('plan-text').textContent = `${ACTIVITIES[state.activity].label} ${taken ? 'di' : `${state.km} km dari`} ${placeLabel()}`;
+}
+$('plan-open').addEventListener('click', () => {
+  planOpen = true;
+  foldPlan();
+  unfold($('planner'));
+  $('planner').querySelector('input:checked')?.focus({ preventScroll: true });
+});
+$('again').addEventListener('click', () => findRoutes());
+
+// Selama rute dicari, orangnya berlari di panel ini dan tahapnya ditulis.
+let busyPerson = null;
+const STEPS = { muat: ['Membaca peta di sekitarmu', 0.18], nilai: ['Menilai jalur yang enak', 0.45], susun: ['Menyusun putarannya', 0.72], naik: ['Menghitung tanjakan', 0.92] };
+function tellBusy(step) {
+  const [text, part] = STEPS[step];
+  swap($('busy-text'), text);
+  $('busy-bar').style.transform = `scaleX(${part})`;
+}
 function setBusy(on) {
   $('busy').hidden = !on;
-  $('make').hidden = on;
-  cancelAnimationFrame(busyFrame);
+  foldPlan();
   if (!on) return;
-  if (!$('busy').firstChild) $('busy').append(svg('svg', { viewBox: '0 0 320 92', preserveAspectRatio: 'xMidYMid slice', 'aria-hidden': 'true' }, svg('path', { d: 'M-200 78H520', stroke: '#fff', 'stroke-width': 3 }), busyLanes, svg('g', { transform: 'translate(160 76) scale(1.5)' }, busyFigure.node)));
-  busyLanes.setAttribute('d', 'M-200 86H520');
-  const step = (now) => {
-    busyFigure.set(state.activity, calmMotion() ? 0.9 : now / 95);
-    busyLanes.setAttribute('stroke-dashoffset', calmMotion() ? 0 : (now / 5) % 56);
-    if (!calmMotion()) busyFrame = requestAnimationFrame(step);
-  };
-  step(performance.now());
+  $('busy-bar').style.transform = 'scaleX(0)';
+  if (!busyPerson) {
+    const [canvas, room] = [el('canvas'), el('div', { className: 'busy-room' })];
+    canvas.setAttribute('aria-hidden', 'true');
+    $('busy').prepend(canvas, room);
+    busyPerson = createPerson(canvas, room);
+    busyPerson?.calm(calmMotion);
+    if (weather) busyPerson?.light(...weather);
+  }
+  busyPerson?.set(state.activity);
 }
 
 async function addClimb(r) {
@@ -1192,12 +1280,12 @@ async function addClimb(r) {
 
 let worker = null;
 let askId = 0;
-function plan(ask, signal) {
+function plan(ask, signal, tell) {
   worker ??= new Worker(new URL('./planner-worker.js', import.meta.url), { type: 'module' });
   const id = ++askId;
   return new Promise((done, fail) => {
     const stop = () => { worker?.removeEventListener('message', hear); worker?.removeEventListener('error', broken); };
-    const hear = ({ data }) => { if (data.id !== id) return; stop(); if (data.plan) done(data.plan); else fail(new Error(data.error)); };
+    const hear = ({ data }) => { if (data.id !== id) return; if (data.step) { tell?.(data.step); return; } stop(); if (data.plan) done(data.plan); else fail(new Error(data.error)); };
     const broken = () => { stop(); worker?.terminate(); worker = null; fail(new Error('Perhitungan rute terhenti')); };
     worker.addEventListener('message', hear);
     worker.addEventListener('error', broken);
@@ -1216,34 +1304,35 @@ async function findRoutes() {
   const key = [state.place.lat, state.place.lon, state.activity, state.km].join();
   if (offered.key !== key) offered = { key, names: [] };
   setBusy(true);
-  $('route-status').textContent = `Membaca peta dan menilai jalur untuk ${verb} ${state.km} km.`;
+  tellBusy('muat');
   let found = null;
   let failure = null;
   try {
     if (!navigator.onLine) throw new Error('offline');
     const spots = state.spots.map(({ name, lat, lon, score, meters, kind }) => ({ name, lat, lon, score, meters, kind }));
-    found = await plan({ start: [state.place.lon, state.place.lat], target, foot: profile === 'foot', spots, seen: offered.names, turn: Math.random() * 360 }, job.signal);
+    found = await plan({ start: [state.place.lon, state.place.lat], target, foot: profile === 'foot', spots, seen: offered.names, turn: Math.random() * 360 }, job.signal, tellBusy);
   } catch (err) {
     failure = err;
   }
   if (job.signal.aborted) return;
   const routes = found?.routes ?? [];
   for (const r of routes) r.streets = streetsOf(r);
+  if (routes.length) tellBusy('naik');
   await Promise.all(routes.map((r) => addClimb(r).catch(() => {})));
   if (job.signal.aborted) return;
   setBusy(false);
   offered.names.push(...routes.map((r) => r.title).filter(Boolean));
-  $('make').textContent = routes.length ? 'Cari rute lain' : 'Cari rute';
   if (routes.length && found.poor) $('route-status').textContent = `Jalan di sekitar titik ini kurang cocok untuk ${verb}. Ini yang paling mendingan. Coba juga mulai dari taman atau lapangan di tab Tempat.`;
-  else if (routes.length) $('route-status').textContent = `${routes.length} pilihan, dari yang paling enak untuk ${verb}. Jalur pejalan kaki dan taman didahulukan, gang dan jalan besar dihindari.`;
+  else if (routes.length) $('route-status').textContent = `${routes.length > 1 ? `${routes.length} pilihan, yang paling enak di atas.` : 'Ada satu rute yang cocok.'}`;
   else if (found) $('route-status').textContent = `Tidak ada jalur yang layak sepanjang ${state.km} km dari titik ini. Ganti jarak, atau mulai dari taman di tab Tempat.`;
   else $('route-status').textContent = `${/^Tidak ada/.test(failure?.message) ? failure.message : 'Data jalan tidak bisa dimuat'}. Coba lagi atau geser titik awal.`;
   state.routes = routes;
   $('routes').classList.remove('still');
   renderRoutes();
+  if (routes.length && current === 'rute') scrollTo({ top: 0, behavior: calmMotion() ? 'instant' : 'smooth' });
 }
 
-$('make').addEventListener('click', findRoutes);
+$('make').addEventListener('click', () => findRoutes());
 async function saveGpx(r) {
   const name = `rute-sehat-${(r.meters / 1000).toFixed(1)}km`;
   const file = new File([toGpx(r, name)], `${name}.gpx`, { type: 'application/gpx+xml' });
@@ -1321,11 +1410,17 @@ function watchTitle() {
   titleSeen.observe(h1);
 }
 // Bilah status iPhone ikut warna latar.
+const scrolled = {};
+let leaving = null;
 const tint = () => { document.querySelector('meta[name=theme-color]').content = current === 'jam' ? skyTop : dark ? '#000000' : '#f2f2f7'; };
 function showView() {
   const next = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'jam';
   if (next === current) return;
   const from = VIEWS.indexOf(current);
+  const y = scrollY;
+  leaving?.finish();
+  const old = current && $(`view-${current}`);
+  if (old) scrolled[current] = y;
   for (const v of VIEWS) $(`view-${v}`).hidden = v !== next;
   document.querySelectorAll('.tabs a').forEach((a) => (a.hash === `#${next}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   const first = current === null;
@@ -1336,17 +1431,40 @@ function showView() {
   watchTitle();
   placeTab(first);
   if (!first) {
-    scrollTo({ top: 0, behavior: 'instant' });
-    // Halaman baru datang dari arah tabnya.
+    // Tiap halaman kembali ke posisi gulir terakhirnya.
+    scrollTo({ top: scrolled[next] ?? 0, behavior: 'instant' });
     if (!calmMotion()) {
       const side = Math.sign(VIEWS.indexOf(next) - from) * 28;
       $(`view-${next}`).animate([{ opacity: 0, transform: `translateX(${side}px)` }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
+      // Halaman lama memudar di tempatnya, bukan hilang mendadak.
+      old.hidden = false;
+      old.inert = true;
+      old.classList.add('leaving');
+      old.style.top = `${-y}px`;
+      const fade = leaving = old.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-side}px)` }], { duration: 240, easing: 'ease-out', fill: 'forwards' });
+      fade.onfinish = () => {
+        fade.cancel();
+        old.classList.remove('leaving');
+        old.style.top = '';
+        old.inert = false;
+        old.hidden = old.id !== `view-${current}`;
+        if (leaving === fade) leaving = null;
+      };
     }
   }
   if (next !== 'rute') { closeScene(); return; }
-  if (map) { map.resize(); drawRoute(); } else initMap();
+  if (map) { map.resize(); drawRoute(); }
+  else if (first || calmMotion()) initMap();
+  // Menyiapkan peta itu berat, jadi menunggu halamannya selesai bergeser.
+  else setTimeout(() => { if (!map && current === 'rute') initMap(); }, 440);
 }
 addEventListener('hashchange', showView);
+// Mengetuk tab yang sedang terbuka membawa kembali ke atas.
+document.querySelector('.tabs').addEventListener('click', (e) => {
+  if (e.target.closest('a')?.hash !== `#${current}`) return;
+  e.preventDefault();
+  scrollTo({ top: 0, behavior: calmMotion() ? 'instant' : 'smooth' });
+});
 
 renderDistance();
 showPlaceName();
@@ -1358,4 +1476,31 @@ const kept = load('track');
 if (kept?.lap && kept.activity === state.activity && kept.place.lat === state.place.lat && kept.place.lon === state.place.lon) showTrack(kept);
 showView();
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Mode offline tidak aktif:', e));
+// Versi baru dipasang di belakang layar, lalu dipakai saat orangnya setuju atau app dibuka lagi.
+if ('serviceWorker' in navigator) {
+  const { serviceWorker: sw } = navigator;
+  let ready = Boolean(sw.controller);
+  sw.addEventListener('controllerchange', () => { if (ready) location.reload(); ready = true; });
+  sw.register('sw.js').then((reg) => {
+    const offer = () => {
+      if (!reg.waiting || !sw.controller) return;
+      const go = el('button', { type: 'button', textContent: 'Muat ulang' });
+      go.addEventListener('click', () => reg.waiting?.postMessage('pakai'));
+      $('toast').replaceChildren(el('span', { textContent: 'Versi baru sudah siap.' }), go);
+      $('toast').hidden = false;
+      // Kalau dibiarkan, versi barunya terpasang sendiri saat app dibuka lagi.
+      setTimeout(() => { $('toast').hidden = true; }, 15000);
+    };
+    // Versi baru bisa sudah mulai dipasang sebelum baris ini sempat jalan.
+    const watch = () => reg.installing?.addEventListener('statechange', offer);
+    offer();
+    watch();
+    reg.addEventListener('updatefound', watch);
+    let asked = Date.now();
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden || Date.now() - asked < 36e5) return;
+      asked = Date.now();
+      reg.update().catch(() => {});
+    });
+  }).catch((e) => console.warn('Mode offline tidak aktif:', e));
+}

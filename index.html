@@ -6,12 +6,20 @@
 <title>Rute Sehat</title>
 <meta name="description" content="Cari jam dan rute yang paling nyaman untuk jalan, lari, atau sepedaan.">
 <meta name="theme-color" content="#f2f2f7">
+<meta property="og:title" content="Rute Sehat">
+<meta property="og:description" content="Jam dan rute yang paling nyaman untuk jalan, lari, atau sepedaan.">
+<meta property="og:image" content="https://jeovinnoaurel-boop.github.io/rute-sehat/icons/bagikan.jpg">
+<meta property="og:locale" content="id_ID">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="apple-mobile-web-app-title" content="Rute Sehat">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" media="print" onload="this.media = 'all'" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous">
 <link rel="stylesheet" href="style.css">
+<link rel="preload" as="fetch" crossorigin href="data/runner.bin.gz">
+<link rel="modulepreload" href="js/person.js">
+<link rel="modulepreload" href="js/runner.js">
 <script async id="maplib" onerror="this.dataset.failed = 1" src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin="anonymous"></script>
 <script type="module" src="js/app.js"></script>
 </head>
@@ -23,7 +31,7 @@
 </button>
 
 <dialog id="place-sheet" class="sheet" aria-labelledby="sheet-title">
-  <div class="sheet-head"><h2 id="sheet-title">Lokasi</h2><button id="sheet-close" type="button" class="plain">Tutup</button></div>
+  <div class="sheet-head"><h2 id="sheet-title">Lokasi</h2><button id="sheet-close" type="button" class="close" aria-label="Tutup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.500 6.500 17.500 17.500M17.500 6.500 6.500 17.500"/></svg></button></div>
   <form id="place-form" role="search">
     <label class="sr" for="place-input">Cari kota atau kecamatan</label>
     <input id="place-input" class="field" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Kota atau kecamatan">
@@ -35,7 +43,7 @@
 </dialog>
 
 <dialog id="spot-sheet" class="sheet" aria-labelledby="spot-name">
-  <div class="sheet-head"><h2 id="spot-name"></h2><button id="spot-close" type="button" class="plain">Tutup</button></div>
+  <div class="sheet-head"><h2 id="spot-name" tabindex="-1" autofocus></h2><button id="spot-close" type="button" class="close" aria-label="Tutup"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6.500 6.500 17.500 17.500M17.500 6.500 6.500 17.500"/></svg></button></div>
   <div id="spot-body"></div>
 </dialog>
 
@@ -121,20 +129,24 @@
   <div class="wrap route-grid">
     <div class="map-side">
       <h1 id="where-title">Rute memutar</h1>
-      <p class="note">Mulai dan selesai di <strong id="start-name"></strong>. Ketuk peta untuk memindahkannya, atau <a href="#tempat">pilih tempat lari</a>.</p>
+      <p id="where" class="note">Mulai dan selesai di <strong id="start-name"></strong>. Ketuk peta untuk memindahkannya, atau <a href="#tempat">pilih tempat lari</a>.</p>
       <div id="map-box" class="map-box">
         <div id="map" class="map"><p id="map-status">Memuat peta</p></div>
         <button id="open-3d" type="button" class="open-3d glass"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.500 20.500 7v10L12 21.500 3.500 17V7L12 2.500Zm0 9.500 8.500-5M12 12 3.500 7M12 12v9.500" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Lihat 3D</button>
       </div>
     </div>
     <div>
-      <div id="activity-rute" class="activity-slot"></div>
-      <fieldset id="distance"><legend>Jarak</legend></fieldset>
-      <button id="make" type="button" class="primary">Cari rute</button>
-      <div id="busy" class="busy" hidden></div>
+      <button id="plan-open" type="button" class="plan-open" hidden><span id="plan-text"></span><span class="sr">. </span><b>Ubah</b></button>
+      <div id="planner">
+        <div id="activity-rute" class="activity-slot"></div>
+        <fieldset id="distance"><legend>Jarak</legend></fieldset>
+        <button id="make" type="button" class="primary">Cari rute</button>
+      </div>
+      <div id="busy" class="busy" hidden><p id="busy-text" class="busy-text" role="status"></p><i id="busy-bar" class="busy-bar"></i></div>
       <p id="route-status" role="status"></p>
       <ul id="routes" class="routes"></ul>
-      <p id="route-note" class="note" hidden>Jenis dan nama jalan dari OpenStreetMap. Jalan yang rapat dengan rumah dianggap gang. Tanjakan adalah estimasi dari data ketinggian 90 meter. Trotoar, keramaian, dan keteduhan belum dinilai, jadi cek kondisinya sendiri.</p>
+      <button id="again" type="button" class="tinted" hidden>Cari rute lain</button>
+      <p id="route-note" class="note" hidden>Jalur pejalan kaki dan taman didahulukan, gang dan jalan besar dihindari. Jenis dan nama jalan dari OpenStreetMap. Jalan yang rapat dengan rumah dianggap gang. Tanjakan adalah estimasi dari data ketinggian 90 meter. Trotoar, keramaian, dan keteduhan belum dinilai, jadi cek kondisinya sendiri.</p>
     </div>
   </div>
 </section>
@@ -148,9 +160,9 @@
       <input id="spot-search" class="field" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" placeholder="Taman, lapangan, atau kota">
     </form>
     <fieldset id="scope"><legend class="sr">Daftar</legend></fieldset>
-    <div class="group rows filters">
-      <label class="row" for="spot-type"><span>Jenis</span><select id="spot-type"></select></label>
-      <label class="row" for="spot-sort"><span>Urutkan</span><select id="spot-sort"><option value="cocok">Paling cocok untuk lari</option><option value="dekat">Terdekat</option></select></label>
+    <div class="filters">
+      <label class="row" for="spot-type"><span class="sr">Jenis</span><select id="spot-type"></select></label>
+      <label class="row" for="spot-sort"><span class="sr">Urutkan</span><select id="spot-sort"><option value="cocok">Paling cocok</option><option value="dekat">Terdekat</option></select></label>
     </div>
     <p id="spots-note" class="note" role="status"></p>
     <h2 id="pop-title" class="section" hidden>Populer di sekitarmu</h2>
@@ -172,5 +184,6 @@
   <a href="#rute"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="3.5"/><circle cx="18.5" cy="5.5" r="3.5"/><path d="M9 18.5h7a3.25 3.25 0 0 0 0-6.5H8a3.25 3.25 0 0 1 0-6.5h7" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Rute</a>
   <a href="#tempat"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M8.5 5h7a7 7 0 1 1 0 14h-7a7 7 0 1 1 0-14Zm0 4.25a2.75 2.75 0 1 0 0 5.5h7a2.75 2.75 0 1 0 0-5.5h-7Z"/></svg>Tempat</a>
 </nav>
+<div id="toast" class="toast glass" role="status" hidden></div>
 </body>
 </html>

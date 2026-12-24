@@ -580,11 +580,12 @@ export async function trackOf({ spot, foot = true, signal, tiles = null }) {
   return { lap: null, paths: paths.map((e) => e.line.map((n) => g.place(g.at[n]))), meters: paths.reduce((s, e) => s + e.len, 0) };
 }
 
-export async function planRoutes({ start, target, foot, spots = [], seen = [], turn = 0, signal, tiles = null, pause = () => new Promise((r) => setTimeout(r)) }) {
+export async function planRoutes({ start, target, foot, spots = [], seen = [], turn = 0, signal, tiles = null, pause = () => new Promise((r) => setTimeout(r)), tell = () => {} }) {
   const z = foot ? 14 : 13;
   const radius = foot ? Math.max(1700, target / 3.2) : target / 3.2;
   const g = buildGraph(tiles ?? await loadTiles(start, radius, z, signal, foot ? undefined : ['building', 'poi']), start, z, foot);
   signal?.throwIfAborted();
+  tell('nilai');
   await pause();
   // Titik awal ditempel ke jalan terdekat yang tersambung ke jaringan, bukan ke potongan terpisah.
   const close = g.nodes.map((n) => [n, gap(g.at[n], [0, 0])]).sort((a, b) => a[1] - b[1]).slice(0, 40);
@@ -597,6 +598,7 @@ export async function planRoutes({ start, target, foot, spots = [], seen = [], t
     if (wide > g.nodes.length * 0.3) { [from, tree] = [n, t]; break; }
   }
   if (from < 0) throw new Error('Tidak ada jalan yang bisa disambung dari titik ini');
+  tell('susun');
   const list = [
     ...(foot || target <= 12000 ? circuits(g, from, tree, { target, spots }) : []),
     ...await loops(g, from, tree, { target, turn, spots, pause }),
