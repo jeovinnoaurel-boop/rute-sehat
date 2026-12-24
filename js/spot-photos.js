@@ -529,6 +529,44 @@ export const PHOTOS = {
   "-7.5683,110.814": [["de/Gate_of_Sriwedari_Park.jpg", "Christophe95", "CC BY-SA 4.0", "Gerbang Taman Sriwedari di Jalan Slamet Riyadi"]],
   // Taman Srigunting, Semarang
   "-6.96794,110.4277": [["42/Gereja_Blenduk_Kota_Lama_Semarang.jpg", "Herusutimbul", "CC BY-SA 4.0", "Gereja Blenduk, di samping taman"], ["2b/Gedung_Spiegel,_2025_(04).jpg", "Bahnfrend", "CC BY-SA 4.0", "Gedung Spiegel, di dekat taman"]],
+  // Setu Babakan, Jakarta
+  "r11826829": [["01/Danau_Setu_Babakan.jpg", "Herryz", "CC BY-SA 4.0"], ["25/Setu_Babakan.jpg", "Herryz", "CC BY-SA 4.0"], ["da/Setu_Babakan_3.jpg", "Herryz", "CC BY-SA 4.0"]],
+  // Taman Langsat, Jakarta
+  "w29051018": [["c4/Taman_langsat_04.jpg", "Anggawars", "CC BY-SA 4.0"], ["8b/Taman_Langsat.jpg", "Macipul", "CC BY-SA 4.0"], ["a5/Taman_langsat_03.jpg", "Anggawars", "CC BY-SA 4.0"]],
+  // Taman Tegallega, Bandung
+  "w990640380": [["f4/Lapangan_Tegallega_Bandung_(1).jpg", "Mirani Pramitasari", "CC BY-SA 4.0"], ["f8/Lapangan_Tegallega_Bandung_(2).jpg", "Mirani Pramitasari", "CC BY-SA 4.0"]],
+  // Danau BSB, Semarang
+  "w1388817109": [["5a/Danau_bsb_city.jpg", "Nadanasywa", "CC BY-SA 4.0"]],
+  // GOR Tri Lomba Juang, Semarang
+  "w563588343": [["1a/Menjaga_Kesehatan_Di_Musim_Pandemi_Dengan_Olahraga.jpg", "Djunaidibd", "CC BY-SA 4.0"], ["b6/Protokol_Kesehatan_di_Gelanggang_Olah_Raga_Tri_Lomba_Juang.jpg", "Djunaidibd", "CC BY-SA 4.0"]],
+  // Lapangan Karang Kotagede, Yogyakarta
+  "w594177097": [["9d/Lapangan_Karang,_Kotagede.jpg", "Hilmanasdf", "CC BY-SA 4.0"], ["33/LapanganKarang1.jpg", "Alidarmawan982", "CC BY-SA 4.0"]],
+  // Taman Kamboja, Banjarmasin
+  "w552778600": [["99/Taman_Kamboja_Banjarmasin_001.jpg", "Ilham Mufti Laksono", "CC BY-SA 4.0"]],
+  // Stadion Pajajaran, Bogor
+  "w36966894": [["60/Stadion_Utama_GOR_Pajajaran.jpg", "Sersan Mayor Kururu", "CC BY-SA 3.0"], ["8b/Pan_GPJ_2.jpg", "Gupt24", "CC BY-SA 3.0"]],
+  // Lapangan Merdeka Balikpapan, Balikpapan
+  "w134194404": [["d0/Lapangan_Merdeka_Balikpapan.jpg", "Ezagren (bicara / talk)", "Attribution"]],
+  // Taman Bungkul, Surabaya
+  "w284939382": [["dc/Taman_Bungkul_2016.jpg", "consigliere ivan from Bontang, Indonesia", "CC BY 2.0"], ["41/Taman_Bungkul.JPG", "Sakurai Midori", "CC BY 3.0"], ["aa/Taman_Bungkul_2019-1-05.jpg", "consigliere ivan from Bontang, Indonesia", "CC BY 2.0"]],
+  // Taman Monumen 45 Banjarsari, Solo
+  "w329476963": [["e4/Monumen_Serangan_Umum_4_Hari_Surakarta.jpg", "Monumen Serangan Umum 4 Hari Surakarta", "CC BY-SA 4.0"]],
+  // Taman Digulis Untan, Pontianak
+  "w288595077": [["6e/Monumen_Sebelas_Digulis_Kalimantan_Barat_01.jpg", "Tengnang", "CC BY-SA 3.0"]],
+  // Alun-Alun Kidul Solo, Solo
+  "w256692375": [["79/Alun-alun_Selatan_Karaton_Surakarta_setelah_direvitalisasi_(2026).jpg", "Asteroterraphile", "CC BY 4.0"]],
+  // Alun-Alun Tegal, Tegal
+  "r19307584": [["fa/Sudut_Alun-alun_Pancasila_Tegal.jpg", "Casiyem", "CC BY 4.0"]],
+  // Malalayang Beach Walk, Manado
+  "1.45997,124.79937": [["a8/Pelataran_Pantai_Malalayang.jpg", "Iripseudocorus", "CC BY-SA 4.0"], ["d6/Tepian_Pantai_Malalayang.jpg", "Iripseudocorus", "CC BY-SA 4.0"], ["3a/Pantai_Malalayang,_Manado.jpg", "Iripseudocorus", "CC BY-SA 4.0"]],
+  // CFD Darmo, Surabaya
+  "-7.28528,112.73973": [["0b/Kuranaga_jalan_darmo_edit.jpg", "Kuranaga0derajat", "CC BY-SA 4.0", "Jalan Raya Darmo"]],
+  // CFD Jalan Pahlawan, Semarang
+  "-6.99493,110.42066": [["ec/Jalan_Pahlawan_Kota_Semarang.JPG", "Alamnirvana", "CC BY-SA 3.0", "Jalan Pahlawan"]],
+  // Lapangan Karebosi, Makassar
+  "w818993772": [["97/Makassar_sulawesi_jalan_sundirman.jpg", "Rainer Jehl", "CC BY-SA 4.0", "Jalan Sudirman di dekat lapangan"]],
+  // Taman Siring, Banjarmasin
+  "-3.32821,114.59489": [["be/Siring_Banjarmasin.jpg", "Ezagren (bicara / talk)", "Attribution", "Siring Sungai Martapura"], ["de/Siring_Banjarmasin_at_night.jpg", "Ezagren (bicara / talk)", "Attribution", "Siring Sungai Martapura malam hari"]],
 };
 
 // Foto jalan dari KartaView untuk tempat yang belum punya foto sendiri: [server/tanggal/berkas, urutan di rekamannya, keterangan].
@@ -541,18 +579,10 @@ export const STREET = {
   "r7900491": [["13/2020/6/11/2370594_2_e2976_45.jpg", 144, "Jalan di dekat danau"]],
   // Scientia Square Park, Tangerang
   "w292337567": [["13/2020/6/16/2402038_7_4ca75_25.jpg", 374, "Jalan di depan taman"]],
-  // Taman Langsat, Jakarta
-  "w29051018": [["13/2020/6/4/2328770_5fbb4_5ed84743acdb0.jpg", 188, "Jalan di tepi taman"]],
   // Kebun Bibit Wonorejo, Surabaya
   "w465072295": [["13/2020/6/7/2349922_16_acbf8_8.jpg", 807, "Jalan di tepi kebun bibit"]],
   // Taman Heulang, Bogor
   "w142570015": [["13/2021/8/9/3773149_2bc6c_6110b4603edb7.jpg", 86, "Jalan di tepi taman"]],
-  // Alun-Alun Kidul Solo
-  "w256692375": [["13/2020/6/2/2314682_0_26354_29.jpg", 28, "Jalan di tepi alun-alun"]],
-  // Alun-Alun Tegal
-  "r19307584": [["13/2020/6/16/2402102_0_5cee5_17.jpg", 16, "Jalan di tepi alun-alun"]],
-  // Taman Tegallega, Bandung
-  "w990640380": [["13/2020/5/14/2231814_13_95be0_5.jpg", 654, "Jalan di tepi taman"]],
   // Hutan Kota Pekanbaru
   "w314260961": [["13/2020/6/19/2420974_0_aba1d_34.jpg", 33, "Jalan di tepi hutan kota"]],
   // Lapangan Hasanuddin, Makassar
